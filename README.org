@@ -1,0 +1,655 @@
+#+TITLE: Emacs for AI agents
+#+AUTHOR: Kay Park
+#+OPTIONS: toc:2 num:t
+
+** Screenshots
+
+| Dark                        | Light                        |
+|-----------------------------+------------------------------|
+| [[file:docs/hanji-dark.png]]  | [[file:docs/hanji-light.png]]  |
+
+The images render a neutral demo file (a sieve of Eratosthenes) with the real
+~hanji-dark~ and ~hanji-light~ face colours, drawn as HTML and captured in a
+headless browser; they are not window captures.
+
+* Overview
+
+An Emacs configuration for reviewing work that coding agents (Claude Code, Codex, local
+models) do in the terminal. The agents write; Emacs is where you read the change, check it,
+write notes and send code back. Built on [[https://github.com/jamescherti/minimal-emacs.d][minimal-emacs.d]] (v1.3.1) by James Cherti, with
+Evil, SPC leader keys and eight modules under =lisp/=. Migrated from Doom Emacs for full
+control without framework abstractions.
+
+| Emacs    | 29.1 or later (tested on 31.1)                                    |
+| OS       | macOS (Apple Silicon); should work on Linux                       |
+| Terminal | any; pane navigation knows tmux and Rex                           |
+| Agents   | ~SPC a~: send code to an agent pane in Rex and read its screen back |
+
+The keys match the companion [[https://github.com/iParkHanji/neovim_for_ai_agents][Neovim configuration]] where the two overlap:
+~SPC a~ for agents, ~C-h/j/k/l~ for panes, ~SPC g~ for Git.
+
+* Prerequisites
+
+- Emacs 29.1 or later (native-comp recommended)
+- ~git~ for package management (ELPA/MELPA, fetched on first run)
+- ~xelatex~ + ~latexmk~ for LaTeX and Org PDF export
+- ~ripgrep~ (~rg~) and ~fd~ for search (consult integration)
+- Tree-sitter support built-in from Emacs 29+; grammars auto-installed on demand
+- *Theme:* ~hanji-dark~ / ~hanji-light~ come from [[https://github.com/iParkHanji/emacs-hanji][emacs-hanji]], which is built on the Modus
+  Themes structure: Modus supplies the faces and Hanji only the palette. It needs Modus Themes
+  5.2 or later; Emacs 31 ships Modus only as theme files, so the config installs the
+  ~modus-themes~ package from GNU ELPA. The theme loads from a local checkout at
+  =~/workspace/emacs-hanji= when present, otherwise ~package-vc-install~ fetches it from GitHub.
+
+* Installation
+
+#+begin_src bash
+git clone https://github.com/iParkHanji/emacs_for_ai_agents.git ~/.config/emacs
+emacs   # first run: use-package installs the packages
+#+end_src
+
+For daemon mode:
+
+#+begin_src bash
+emacs --daemon              # full daemon
+emacs --daemon=denote       # lightweight daemon for quick notes
+#+end_src
+
+Both daemons can run under launchd (=RunAtLoad= + =KeepAlive=):
+
+| Daemon  | LaunchAgent            | Socket                          |
+|---------+------------------------+---------------------------------|
+| default | =org.gnu.emacs.daemon= | =~/.config/emacs/server/server= |
+| denote  | =org.gnu.emacs.denote= | =~/.config/emacs/server/denote= |
+
+With two daemons, name the socket on every ~emacsclient~ call (=-s ~/.config/emacs/server/server=);
+a bare ~emacsclient~ goes to whichever socket =EMACS_SOCKET_NAME= names.
+
+*** Restarting a daemon
+
+Load the whole configuration in batch first (see [[*Testing][Testing]]); a daemon that fails to start leaves
+no editor. Then:
+
+#+begin_src bash
+S=~/.config/emacs/server/server
+emacsclient -s "$S" -e '(kill-emacs)'
+launchctl kickstart "gui/$(id -u)/org.gnu.emacs.daemon"   # launchd restarts it anyway
+until emacsclient -s "$S" -e t >/dev/null 2>&1; do sleep 2; done
+emacsclient -s "$S" -e '(list init-file-had-error (emacs-init-time))'
+#+end_src
+
+~SPC q r~ does the same from inside Emacs.
+
+*** Shell Aliases (=~/.config/zsh/.zshrc=)
+
+| Alias  | Daemon | Mode     | Command                                     |
+|--------+--------+----------+---------------------------------------------|
+| =ec=   | denote | GUI      | Quick note viewing/editing                  |
+| =ect=  | denote | Terminal | Quick note viewing/editing in terminal      |
+| =ecf=  | full   | GUI      | Full editing (magit, LSP, LaTeX, languages) |
+| =ecft= | full   | Terminal | Full editing in terminal                    |
+
+Use =ecf= / =ecft= when you need magit, eglot/LSP, AUCTeX, citar, treesit-auto, envrc or the
+agent bridge.
+
+The framework files (~early-init.el~, ~init.el~) should not be modified directly.
+User configuration goes in ~pre-early-init.el~, ~post-init.el~, and ~lisp/*.el~.
+
+* Working with agents
+
+The agent runs in a terminal pane and edits files; Emacs is open beside it, either as a
+terminal frame in the next pane (=ecft=) or as a GUI frame. A review loop:
+
+1. *See the change.* ~SPC g g~ opens Magit status: stage, unstage or discard hunk by hunk.
+   ~diff-hl~ marks changed lines in the fringe, and buffers of files the agent rewrote revert
+   on their own (~global-auto-revert-mode~).
+2. *Check it.* ~SPC x x~ lists diagnostics from the language servers; ~SPC c a~ offers code
+   actions. Builds and tests stay in the terminal.
+3. *Answer the agent.* Select the lines you mean (~V~) and send them: ~SPC a r~ pastes a reference
+   (=@~/path/to/file lines 10-20=), ~SPC a s~ pastes the lines themselves as a fenced block. Nothing is
+   submitted: you finish the sentence and press Enter in the agent pane.
+4. *Read what it said.* ~SPC a c~ copies the agent pane's screen and scrollback into
+   =*rex agent*=, where you can search it and open the files it names.
+5. *Write it down.* Notes and decisions go in Org (denote, ~SPC n~), which also exports
+   reports through LaTeX.
+
+** Agent bridge (Rex)
+
+=lisp/init-agents.el= talks to the Rex terminal through its =rex= command.
+
+| Key       | Action                                                     |
+|-----------+------------------------------------------------------------|
+| ~SPC a a~ | Choose the agent pane (asked once, then remembered)        |
+| ~SPC a r~ | Send =@file=, plus the selected lines when a region is active |
+| ~SPC a s~ | Send the region as a fenced code block                     |
+| ~SPC a c~ | Show the agent pane's screen and scrollback                |
+
+The picker lists the panes of every Rex session, this session first and marked with =●=. Paths are full, with =~= for home (=@~/project/src/main.py=),
+because the agent resolves them from its own working directory. Multi-line text goes as a
+bracketed paste, so the agent does not submit at the first newline. A daemon has no Rex
+environment of its own, so ~rex~ runs with the client frame's environment.
+
+* File Structure
+
+#+begin_example
+~/.config/emacs/
+├── early-init.el            # minimal-emacs.d bootstrap (DO NOT EDIT)
+├── init.el                  # Package setup, use-package (DO NOT EDIT)
+├── pre-early-init.el        # Frame defaults, UI features, CA bundle (user hook)
+├── post-init.el             # Module loader (dispatches denote vs full)
+├── bin/
+│   └── jdtls-java           # Runs jdtls on a JDK 21+ (Java via eglot)
+└── lisp/
+    ├── init-evil.el         # Evil + general.el + which-key, pane navigation
+    ├── init-completion.el   # Vertico + corfu + consult + embark
+    ├── init-ui.el           # Theme, fonts, modeline, editor defaults
+    ├── init-tools.el        # Magit, eglot, treesit, formatting, spell
+    ├── init-languages.el    # Python, Java, LaTeX, Rust, R, SQL, Markdown
+    ├── init-org.el          # Org-mode, citations, denote, babel
+    ├── init-latex-classes.el  # LaTeX export class definitions
+    ├── init-agents.el       # Rex bridge to terminal agents (SPC a)
+    └── init-denote-server.el  # Minimal init for the denote daemon
+#+end_example
+
+* Module Reference
+
+** ~init-evil.el~ — Evil Mode
+
+Vim keybindings with SPC leader via general.el. ~C-u~ / ~C-d~ half-page scroll enabled.
+~evil-want-C-i-jump~ set to ~nil~ to free TAB for ~org-cycle~ in terminal.
+~C-h/j/k/l~ move between windows and, at Emacs's edge, into the neighbouring tmux pane or Rex
+block (see [[*Pane Navigation][Pane Navigation]]).
+
+*Packages:* evil, evil-collection, evil-terminal-cursor-changer, general, which-key
+
+** ~init-completion.el~ — Completion
+
+Minibuffer: vertico + orderless (flex matching) + marginalia (annotations).
+In-buffer: corfu (auto-popup) + cape (dabbrev, file).
+Search: consult (ripgrep, fd, line, imenu, outline, agenda).
+Actions: embark (contextual actions on candidates).
+
+*Packages:* vertico, orderless, marginalia, corfu, cape, consult, consult-dir,
+embark, embark-consult, nerd-icons-completion, nerd-icons-corfu
+
+** ~init-ui.el~ — UI & Theme
+
+Theme: hanji-themes (~hanji-dark~ / ~hanji-light~ toggle) on modus-themes.
+Fonts: Iosevka SS14 (base) + Paperlogy (Korean hangul) + NanumGothicCoding (fixed-pitch Korean).
+Modeline: doom-modeline (deferred to ~after-init-hook~ for faster startup). Git gutters: diff-hl.
+Relative line numbers enabled globally.
+Daemon warm-up: pre-initializes a hidden NS frame at 3s to make the first ~emacsclient -c~ instant.
+
+*Packages:* modus-themes, hanji-themes (local checkout or vc), doom-modeline, diff-hl, rainbow-mode
+
+** ~init-tools.el~ — Dev Tools
+
+Git: magit (status, log, blame). Diff: ediff (side-by-side, window restore).
+LSP: eglot (built-in) with texlab (LaTeX), sqls (SQL).
+Tree-sitter: treesit-auto (grammar auto-install, deferred to ~after-init-hook~). Direnv: envrc.
+Formatting: apheleia (async, sqlfluff for Oracle SQL).
+PDF: pdf-tools.
+
+*Packages:* magit, treesit-auto, envrc, apheleia, pdf-tools, vundo
+
+** ~init-languages.el~ — Languages
+
+Python: eglot with =pyright-langserver=; eglot takes the first server it finds, and pyright
+comes before =ruff server= in its list.
+Java: jdtls via eglot. =kp/jdtls-executable= finds the launcher: =jdtls= on PATH, then the
+manual install =~/.local/share/jdtls/bin/jdtls=. jdtls needs JDK 21 or newer: the launcher gets
+=bin/jdtls-java= as its =--java-executable=, which runs the first Java 21+ it finds in =$JAVA_HOME=,
+jenv, the usual JDK folders and =PATH=. Gradle imports use =$JAVA_HOME=, else JDK 21 at the MacPorts
+or Debian/Ubuntu path.
+LaTeX: AUCTeX (~tex~) with xetex engine + PDF mode, cdlatex (snippets), laas (auto-subscript).
+Markdown: native syntax highlighting in fenced code blocks (~markdown-fontify-code-blocks-natively~), faces aligned with org-mode.
+SQL: ~sql-mode~ with SQLcl for Oracle, kept as a reference setup; connections come from the
+environment, none are named here.
+Jargon check: eglot runs ~silverplate~ (the author's own prose checker) on Org and Markdown
+files in folders that opt in with =.silverplate.toml= or =.jargon-terms.csv=; nothing starts
+unless ~silverplate~ is installed.
+Also: Rust (rustic), R (ess), C.
+
+*Packages:* tex (AUCTeX), cdlatex, laas, rustic, ess, markdown-mode
+
+** ~init-org.el~ — Org Mode
+
+TODO states: PLANNED / TODO / PROG / REVIEW / DONE / CANCEL (with color faces).
+Agenda, citations (citar + citar-embark), notes (denote + consult-denote),
+PDF annotations (org-noter), image paste (org-download), code export (engrave-faces).
+Babel: emacs-lisp, Python, Shell, SQL, LaTeX, R — all lazy-loaded on first block execution.
+Python blocks use =~/.venvs/ds-export= when that venv exists, else ~python3~ on PATH.
+
+*Packages:* org-modern, citar, citar-embark, org-noter, denote,
+consult-denote, org-download, engrave-faces, mixed-pitch
+
+** ~init-latex-classes.el~ — LaTeX Classes
+
+Org-export class definitions for the Hanji document classes (hanji-article, hanji-beamer) from
+[[https://github.com/iParkHanji/latex-hanji][latex-hanji]], plus the standard article, report and book.
+XeLaTeX with Korean font support: Paperlogy (sans), Noto Serif KR (serif),
+NanumGothicCoding (mono), Times New Roman / Arial (English).
+Pure config — no packages.
+
+** ~init-agents.el~ — Agent Bridge
+
+Sends code from Emacs to an agent running in a Rex pane and reads the agent's screen back.
+See [[*Agent bridge (Rex)][Agent bridge (Rex)]]. Pure config — no packages.
+
+** ~init-denote-server.el~ — Lightweight Denote Daemon
+
+Minimal init loaded when =emacs --daemon=denote= is used: a fast-starting daemon for quick
+note windows (a launcher such as Raycast can open them).
+
+*Packages:* evil, general, which-key, vertico, orderless, modus-themes, hanji-themes,
+doom-modeline, org, org-modern, denote
+
+*Skips:* evil-collection, corfu, cape, marginalia, consult, embark, treesit-auto, envrc, magit,
+apheleia, pdf-tools, all language modes, LaTeX classes, citar, ess, org-noter, org-download,
+engrave-faces, the agent bridge
+
+Dispatch logic in ~post-init.el~:
+
+#+begin_src elisp
+(when (equal (daemonp) "denote")
+  (require 'init-denote-server))
+#+end_src
+
+=(daemonp)= returns the daemon name as a string with =--daemon=NAME=.
+
+* Key Bindings
+
+** Top-level
+
+| Key     | Action                         |
+|---------+--------------------------------|
+| ~SPC SPC~ | M-x (execute-extended-command) |
+| ~SPC /~   | Grep project (ripgrep)         |
+| ~SPC :~   | Eval expression                |
+| ~SPC .~   | Find file                      |
+| ~SPC ,~   | Switch buffer                  |
+| ~SPC '~   | Embark dwim                    |
+
+** Agent (~SPC a~)
+
+| Key       | Action                                   |
+|-----------+------------------------------------------|
+| ~SPC a a~ | Choose agent pane                        |
+| ~SPC a r~ | Send reference (=@file=, lines)          |
+| ~SPC a s~ | Send region as a fenced block            |
+| ~SPC a c~ | Show agent pane                          |
+
+Embark act, formerly ~SPC a~, is ~SPC e a~.
+
+** Buffers (~SPC b~)
+
+| Key     | Action       |
+|---------+--------------|
+| ~SPC b b~ | Switch       |
+| ~SPC b n~ | Next         |
+| ~SPC b p~ | Previous     |
+| ~SPC b d~ | Kill         |
+| ~SPC b m~ | Bookmark set |
+| ~SPC b s~ | Save         |
+| ~SPC b S~ | Save all     |
+
+** Code / LSP (~SPC c~)
+
+| Key     | Action       |
+|---------+--------------|
+| ~SPC c a~ | Code actions |
+| ~SPC c r~ | Rename       |
+
+** Embark (~SPC e~)
+
+| Key     | Action  |
+|---------+---------|
+| ~SPC e a~ | Act     |
+| ~SPC e c~ | Collect |
+| ~SPC e e~ | Export  |
+| ~SPC e l~ | Live    |
+
+** Files (~SPC f~)
+
+| Key     | Action    |
+|---------+-----------|
+| ~SPC f f~ | Find      |
+| ~SPC f d~ | Directory |
+| ~SPC f r~ | Recent    |
+| ~SPC f s~ | Save      |
+| ~SPC f R~ | Rename    |
+
+** Git (~SPC g~)
+
+| Key     | Action |
+|---------+--------|
+| ~SPC g g~ | Status |
+| ~SPC g l~ | Log    |
+| ~SPC g b~ | Blame  |
+
+** Help (~SPC h~)
+
+| Key     | Action   |
+|---------+----------|
+| ~SPC h f~ | Function |
+| ~SPC h v~ | Variable |
+| ~SPC h k~ | Key      |
+
+** Insert (~SPC i~)
+
+| Key     | Action                     |
+|---------+----------------------------|
+| ~SPC i p~ | Paste image (org-download) |
+
+** Notes / Denote (~SPC n~)
+
+| Key       | Action           |
+|-----------+------------------|
+| ~SPC n n~   | New note         |
+| ~SPC n f~   | Open/create      |
+| ~SPC n l~   | Insert link      |
+| ~SPC n b~   | Backlinks        |
+| ~SPC n r~   | Rename           |
+| ~SPC n s~   | Grep notes       |
+| ~SPC n F~   | Find note        |
+| ~SPC n p n~ | New paper note   |
+| ~SPC n p f~ | Find paper note  |
+| ~SPC n p s~ | Grep paper notes |
+
+** Open (~SPC o~)
+
+| Key     | Action        |
+|---------+---------------|
+| ~SPC o a~ | Org agenda    |
+| ~SPC o p~ | Project dired |
+
+** Project (~SPC p~)
+
+| Key     | Action    |
+|---------+-----------|
+| ~SPC p p~ | Switch    |
+| ~SPC p f~ | Find file |
+| ~SPC p s~ | Search    |
+
+** Search (~SPC s~)
+
+| Key     | Action          |
+|---------+-----------------|
+| ~SPC s b~ | Bookmark        |
+| ~SPC s d~ | Diagnostics     |
+| ~SPC s D~ | Buf diagnostics |
+| ~SPC s F~ | fd find         |
+| ~SPC s g~ | Grep (ripgrep)  |
+| ~SPC s G~ | Git grep        |
+| ~SPC s i~ | Imenu           |
+| ~SPC s m~ | Mark            |
+| ~SPC s M~ | Global mark     |
+| ~SPC s o~ | Outline         |
+| ~SPC s r~ | Search replace  |
+| ~SPC s s~ | Line (consult)  |
+| ~SPC s t~ | TODO/FIXME/HACK |
+
+** Toggle (~SPC t~)
+
+| Key     | Action       |
+|---------+--------------|
+| ~SPC t f~ | Word wrap    |
+| ~SPC t l~ | Line numbers |
+
+** Diagnostics (~SPC x~)
+
+| Key     | Action          |
+|---------+-----------------|
+| ~SPC x x~ | Diagnostics     |
+| ~SPC x X~ | Buf diagnostics |
+
+** Quit (~SPC q~)
+
+| Key     | Action         |
+|---------+----------------|
+| ~SPC q q~ | Quit client    |
+| ~SPC q Q~ | Kill emacs     |
+| ~SPC q r~ | Restart daemon |
+| ~SPC q f~ | Delete frame   |
+
+** Window (~SPC w~)
+
+| Key     | Action      |
+|---------+-------------|
+| ~SPC w d~ | Delete      |
+| ~SPC w s~ | Split below |
+| ~SPC w v~ | Split right |
+| ~SPC w m~ | Maximize    |
+| ~C-w z~   | Zoom toggle |
+
+** Clipboard (~SPC y~)
+
+| Key     | Mode   | Action            |
+|---------+--------+-------------------|
+| ~SPC y~   | visual | Yank to clipboard |
+| ~SPC y p~ | normal | Paste after       |
+| ~SPC y P~ | normal | Paste before      |
+
+** Org Local Leader (~SPC m~ in org-mode)
+
+| Key       | Action          |
+|-----------+-----------------|
+| ~SPC m @~   | Insert citation |
+| ~SPC m v~   | View export     |
+| ~SPC m N n~ | Noter: open     |
+| ~SPC m N i~ | Noter: insert   |
+| ~SPC m N s~ | Noter: sync     |
+| ~SPC m N j~ | Noter: next     |
+| ~SPC m N k~ | Noter: prev     |
+| ~SPC m N q~ | Noter: quit     |
+
+** Org z-prefix (normal mode in org buffers)
+
+| Key | Action                |
+|-----+-----------------------|
+| ~z*~  | Jump to heading start |
+| ~z@~  | Mark subtree          |
+| ~z^~  | Sort                  |
+| ~zb~  | Backward same-level   |
+| ~zf~  | Forward same-level    |
+| ~zn~  | Next visible heading  |
+| ~zp~  | Prev visible heading  |
+| ~zu~  | Up heading            |
+| ~zz~  | Refile                |
+
+** Bracket Navigation (~]~ / ~[~)
+
+Unified across org, markdown, and programming modes. Matches Neovim convention.
+
+| Key | Scope  | Action               |
+|-----+--------+----------------------|
+| ~]]~  | org/md | Next heading         |
+| ~[[~  | org/md | Prev heading         |
+| ~]h~  | org/md | Next heading (alias) |
+| ~[h~  | org/md | Prev heading (alias) |
+| ~]s~  | org    | Next same-level      |
+| ~[s~  | org    | Prev same-level      |
+| ~]u~  | org/md | Parent heading       |
+| ~]f~  | prog   | Next function        |
+| ~[f~  | prog   | Prev function        |
+| ~]c~  | prog   | Next class (treesit) |
+| ~[c~  | prog   | Prev class (treesit) |
+
+** Pane Navigation
+
+~C-h/j/k/l~ cross Emacs windows and terminal panes. ~windmove~ goes first; at Emacs's edge the
+key moves to the tmux pane (inside tmux, stopping at tmux's edge) or to the Rex block (in a Rex
+pane). The daemon reads =TMUX= and =REX_BLOCK= from the client frame's environment. Same keys
+as the Neovim configuration.
+
+| Key   | Action     |
+|-------+------------|
+| ~C-h~ | Pane left  |
+| ~C-j~ | Pane down  |
+| ~C-k~ | Pane up    |
+| ~C-l~ | Pane right |
+
+** LaTeX (AUCTeX)
+
+| Key     | Action                              |
+|---------+-------------------------------------|
+| ~C-c C-a~ | Run all (compile until PDF ready)   |
+| ~C-c C-c~ | Run next command (LaTeX, View, ...) |
+| ~C-c C-v~ | View PDF                            |
+
+* Dependencies
+
+** Minimal Setup
+
+For basic Evil + completion + UI editing (no LaTeX, no LSP, no spell check):
+
+#+begin_src bash
+# macOS (MacPorts)
+port install bash coreutils ripgrep fd
+#+end_src
+
+** Full Setup
+
+#+begin_src bash
+# macOS (MacPorts)
+port install bash coreutils ripgrep fd enchant2 hunspell-en \
+  texlive texlab latexmk python313 uv
+#+end_src
+
+** Dependency Reference
+
+*** Core
+
+| Tool         | Purpose           | Required? | Install                |
+|--------------+-------------------+-----------+------------------------|
+| bash         | Shell interpreter | Required  | ~port install bash~      |
+| gls (GNU ls) | Dired listing     | Required  | ~port install coreutils~ |
+
+*** Language Servers
+
+| Server | Mode  | Required?        | Install                                                    |
+|--------+-------+------------------+------------------------------------------------------------|
+| pyright | Python | Required (Python) | ~port install pyright~                                     |
+| texlab | LaTeX | Required (LaTeX) | ~port install texlab~                                        |
+| jdtls  | Java  | Required (Java)  | PATH or =~/.local/share/jdtls= |
+| sqls   | SQL   | Required (SQL)   | ~go install github.com/sqls-server/sqls@latest~              |
+| R      | R     | Required (R)     | ~install.packages("languageserver")~ in R                    |
+
+*** TeX
+
+| Tool    | Purpose          | Required?          | Install              |
+|---------+------------------+--------------------+----------------------|
+| xelatex | LaTeX compiler   | Required (LaTeX)   | ~port install texlive~ |
+| latexmk | Build automation | Required (Org PDF) | ~port install latexmk~ |
+
+*** Agents (optional)
+
+| Tool | Purpose                                     | Required? | Install               |
+|------+---------------------------------------------+-----------+-----------------------|
+| rex  | Agent bridge (~SPC a~), Rex pane navigation | Optional  | ships with the Rex terminal |
+| tmux | tmux pane navigation                        | Optional  | ~port install tmux~     |
+
+*** Search
+
+| Tool         | Purpose         | Required?   | Install              |
+|--------------+-----------------+-------------+----------------------|
+| ripgrep (rg) | consult-ripgrep | Recommended | ~port install ripgrep~ |
+| fd           | consult-fd      | Recommended | ~port install fd~      |
+
+*** Tree-sitter
+
+| Tool                 | Purpose             | Required? | Install                        |
+|----------------------+---------------------+-----------+--------------------------------|
+| tree-sitter grammars | Syntax highlighting | Optional  | Auto-installed by treesit-auto |
+
+Grammars are installed on first use when ~treesit-auto-install~ is set to ~prompt~.
+
+*** Python
+
+| Tool    | Purpose             | Required?         | Install                |
+|---------+---------------------+-------------------+------------------------|
+| python3 | Python mode + babel | Required (Python) | ~port install python313~ |
+| uv      | Venv management     | Recommended       | ~port install uv~        |
+
+*** Java
+
+| Tool               | Purpose  | Required?       | Install                                                                                      |
+|--------------------+----------+-----------------+----------------------------------------------------------------------------------------------|
+| OpenJDK 21 or later | Runtime  | Required (Java) | ~port install openjdk21-temurin~                    |
+| jdtls               | Java LSP | Required (Java) | =jdtls= on PATH or the manual install in =~/.local/share/jdtls= |
+
+*** Fonts
+
+| Font                   | Usage             | Source                         |
+|------------------------+-------------------+--------------------------------|
+| Iosevka Nerd Font Mono | Base monospace    | nerdfonts.com                  |
+| Paperlogy              | Korean sans-serif | github.com/pjhnum7/Paperlogy   |
+| NanumGothicCoding      | Korean monospace  | ~port install NanumGothicCoding~ |
+| Noto Serif KR          | Korean serif      | Google Fonts                   |
+| Symbols Nerd Font      | Icons/symbols     | nerdfonts.com                  |
+| Apple Color Emoji      | Emoji             | Built-in (macOS)               |
+
+Fonts are only loaded in GUI frames. Terminal Emacs uses the terminal emulator font.
+
+*** PDF Viewers
+
+| Application | Purpose            | Required?        | Source                  |
+|-------------+--------------------+------------------+-------------------------|
+| Preview.app | Default PDF viewer | Built-in (macOS) | ---                     |
+| Skim        | PDF sync viewer    | Optional         | skim-app.sourceforge.io |
+| pdf-tools   | In-Emacs viewer    | Optional         | MELPA (auto-installed)  |
+
+* Known Issues
+
+- ~evil-want-C-i-jump~ set to ~nil~: frees TAB for ~org-cycle~ in terminal, but loses ~C-i~ jump-forward.
+- The full daemon loads many more features than the denote daemon; use =--daemon=denote= for
+  quick notes (no envrc, treesit-auto or magit hooks).
+- See [[file:docs/daemon-perf-tuning.org][Daemon Performance Tuning]] for profiling methodology and optimization decisions.
+- ~TeX-master~ prompts on first open of ~.tex~ files (set to ~t~ = self by default).
+- ~kp/eglot-ensure-safe~ guards eglot: skips LSP start if no GUI frame exists (daemon safety).
+- ~pdf-tools~ does not work in terminal Emacs; falls back to ~Preview.app~ for PDF viewing.
+
+* Testing
+
+** Batch Startup
+
+Load the configuration the way Emacs does: ~early-init.el~ first, then ~init.el~, which loads
+~post-init.el~ and the modules itself.
+
+#+begin_src bash
+cd ~/.config/emacs
+emacs --batch -l early-init.el -l init.el \
+  --eval '(message "init error: %S" init-file-had-error)' 2>&1 | tail -5
+#+end_src
+
+** Verify AUCTeX
+
+#+begin_src bash
+emacsclient -s ~/.config/emacs/server/server -e '(with-current-buffer (find-file-noselect "/tmp/test.tex")
+  (list major-mode (bound-and-true-p TeX-PDF-mode) TeX-engine))'
+# Expected: (LaTeX-mode t xetex)
+#+end_src
+
+** Verify LaTeX export classes
+
+The Hanji classes come from [[https://github.com/iParkHanji/latex-hanji][latex-hanji]]; its own tests are =bash tests/run.sh= in that
+repository. Here, check that Org knows them:
+
+#+begin_src bash
+emacsclient -s ~/.config/emacs/server/server -e \
+  '(progn (require (quote ox-latex)) (mapcar (function car) org-latex-classes))'
+#+end_src
+
+* Credits
+
+- [[https://github.com/jamescherti/minimal-emacs.d][minimal-emacs.d]] by James Cherti --- base framework (v1.3.1, GPL-3.0+)
+- [[https://github.com/doomemacs/doomemacs][Doom Emacs]] --- prior configuration, keybinding inspiration
+- Evil + general.el + evil-collection ecosystem
+
+* License and Contributing
+
+Original work is released under the MIT License ([[file:LICENSE][LICENSE]]). ~early-init.el~ and
+~init.el~ derive from [[https://github.com/jamescherti/minimal-emacs.d][minimal-emacs.d]] by James Cherti and stay under
+GPL-3.0-or-later ([[file:COPYING][COPYING]]). Third-party packages fetched at startup keep their
+own licenses. Contribution notes, including the
+AI-assistance disclosure, are in [[file:CONTRIBUTING.md][CONTRIBUTING.md]].

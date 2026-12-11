@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# jdtls-java: run the arguments with a Java that can host jdtls (JDK 21 or newer).
+# lisp/init-languages.el passes this script to the jdtls launcher as --java-executable,
+# so jdtls starts on JDK 21+ even when the default `java` is older.
+# Order: $JAVA_HOME, jenv's java, common JDK install paths, then `java` on PATH.
+set -euo pipefail
+
+MIN_MAJOR=21
+
+major_from_java() {
+  local ver
+  ver="$("$1" -version 2>&1 | head -n1)"
+  if [[ "$ver" =~ \"([0-9]+) ]]; then
+    echo "${BASH_REMATCH[1]}"
+  else
+    echo 0
+  fi
+}
+
+usable() {
+  [[ -n "$1" && -x "$1" ]] && [[ "$(major_from_java "$1")" -ge "$MIN_MAJOR" ]]
+}
+
+pick_java() {
+  local candidates=()
+  [[ -n "${JAVA_HOME:-}" ]] && candidates+=("$JAVA_HOME/bin/java")
+  if command -v jenv >/dev/null 2>&1; then
+    candidates+=("$(jenv which java 2>/dev/null || true)")
+  fi
+  local jdk
+  for jdk in /Library/Java/JavaVirtualMachines/*.jdk \
+             /opt/local/Library/Java/JavaVirtualMachines/*.jdk; do
+    [[ -d "$jdk" ]] && candidates+=("$jdk/Contents/Home/bin/java")
+  done
+  for jdk in /usr/lib/jvm/*; do
+    [[ -d "$jdk" ]] && candidates+=("$jdk/bin/java")
+  done
+  candidates+=("$(command -v java || true)")
+
+  local j
+  for j in "${candidates[@]}"; do
+    if usable "$j"; then
+      echo "$j"
+      return 0
+    fi
+  done
+  return 1
+}
+
+if ! JAVA_BIN="$(pick_java)"; then
+  echo "jdtls-java: no Java $MIN_MAJOR or newer found (checked JAVA_HOME, jenv, JDK install paths, PATH)" >&2
+  exit 1
+fi
+exec "$JAVA_BIN" "$@"
