@@ -67,7 +67,7 @@ a bare ~emacsclient~ goes to whichever socket =EMACS_SOCKET_NAME= names.
 
 *** Restarting a daemon
 
-Load the whole configuration in batch first (see [[*Testing][Testing]]); a daemon that fails to start leaves
+Load the whole configuration in batch first (see the Testing section below); a daemon that fails to start leaves
 no editor. Then:
 
 #+begin_src bash
@@ -181,7 +181,7 @@ Tests: =tests/test-kp-agents.el= (the tmux tests use a private tmux server).
 Vim keybindings with SPC leader via general.el. ~C-u~ / ~C-d~ half-page scroll enabled.
 ~evil-want-C-i-jump~ set to ~nil~ to free TAB for ~org-cycle~ in terminal.
 ~C-h/j/k/l~ move between windows and, at Emacs's edge, into the neighbouring tmux pane or Rex
-block (see [[*Pane Navigation][Pane Navigation]]).
+block (see Pane Navigation under Key Bindings).
 
 *Packages:* evil, evil-collection, evil-terminal-cursor-changer, general, which-key
 
@@ -261,7 +261,7 @@ Pure config — no packages.
 ** ~init-agents.el~ — Agent Bridge
 
 Sends code, diagnostics and git hunks from Emacs to an agent in T3 Code, Rex or tmux and reads
-the agent's screen back. See [[*Agent bridge (T3 Code, Rex, tmux)][Agent bridge (T3 Code, Rex, tmux)]]. Pure config — no packages.
+the agent's screen back. See the section "Agent bridge (T3 Code, Rex, tmux)" above. Pure config — no packages.
 
 ** ~init-denote-server.el~ — Lightweight Denote Daemon
 
