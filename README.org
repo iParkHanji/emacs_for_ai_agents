@@ -23,7 +23,7 @@ control without framework abstractions.
 | Emacs    | 29.1 or later (tested on 31.1)                                    |
 | OS       | macOS (Apple Silicon); should work on Linux                       |
 | Terminal | any; pane navigation knows tmux and Rex                           |
-| Agents   | ~SPC a~: send code to an agent pane in Rex and read its screen back |
+| Agents   | ~SPC a~: send code, diagnostics and git hunks to an agent (T3 Code, Rex or tmux), read its screen back |
 
 The keys match the companion [[https://github.com/iParkHanji/neovim_for_ai_agents][Neovim configuration]] where the two overlap:
 ~SPC a~ for agents, ~C-h/j/k/l~ for panes, ~SPC g~ for Git.
@@ -102,32 +102,51 @@ terminal frame in the next pane (=ecft=) or as a GUI frame. A review loop:
 
 1. *See the change.* ~SPC g g~ opens Magit status: stage, unstage or discard hunk by hunk.
    ~diff-hl~ marks changed lines in the fringe, and buffers of files the agent rewrote revert
-   on their own (~global-auto-revert-mode~).
+   on their own (~global-auto-revert-mode~). ~SPC a d~ lists the files git status shows as
+   changed; ~SPC a w~ switches to another git worktree.
 2. *Check it.* ~SPC x x~ lists diagnostics from the language servers; ~SPC c a~ offers code
    actions. Builds and tests stay in the terminal.
 3. *Answer the agent.* Select the lines you mean (~V~) and send them: ~SPC a r~ pastes a reference
-   (=@~/path/to/file lines 10-20=), ~SPC a s~ pastes the lines themselves as a fenced block. Nothing is
-   submitted: you finish the sentence and press Enter in the agent pane.
+   (=@~/path/to/file lines 10-20=), ~SPC a s~ pastes the lines themselves as a fenced block.
+   ~SPC a x~ sends the diagnostics of the buffer (or of the selection) and ~SPC a h~ the git hunk at point.
+   Nothing is submitted: you finish the sentence and press Enter in the agent's prompt.
 4. *Read what it said.* ~SPC a c~ copies the agent pane's screen and scrollback into
-   =*rex agent*=, where you can search it and open the files it names.
+   =*agent monitor*=, where you can search it and open the files it names; ~SPC a m~ keeps it
+   up to date while the window is visible.
 5. *Write it down.* Notes and decisions go in Org (denote, ~SPC n~), which also exports
    reports through LaTeX.
 
-** Agent bridge (Rex)
+** Agent bridge (T3 Code, Rex, tmux)
 
-=lisp/init-agents.el= talks to the Rex terminal through its =rex= command.
+=lisp/init-agents.el= finds where the agent runs, in this order:
 
-| Key       | Action                                                     |
-|-----------+------------------------------------------------------------|
-| ~SPC a a~ | Choose the agent pane (asked once, then remembered)        |
-| ~SPC a r~ | Send =@file=, plus the selected lines when a region is active |
-| ~SPC a s~ | Send the region as a fenced code block                     |
-| ~SPC a c~ | Show the agent pane's screen and scrollback                |
+| Target        | When                                            | How text arrives                          |
+|---------------+-------------------------------------------------+-------------------------------------------|
+| Rex pane      | Emacs runs inside Rex (=$REX_BLOCK=, =rex= installed) | =rex send=, and =rex capture= to read back |
+| tmux pane     | Emacs runs inside tmux (=$TMUX=, =tmux= installed)    | =tmux paste-buffer=, and =capture-pane=    |
+| Clipboard     | anywhere else, e.g. T3 Code's terminal drawer   | copied; paste with Cmd+V (OSC 52 over SSH) |
 
-The picker lists the panes of every Rex session, this session first and marked with =●=. Paths are full, with =~= for home (=@~/project/src/main.py=),
-because the agent resolves them from its own working directory. Multi-line text goes as a
-bracketed paste, so the agent does not submit at the first newline. A daemon has no Rex
-environment of its own, so ~rex~ runs with the client frame's environment.
+| Key       | Action                                                          |
+|-----------+-----------------------------------------------------------------|
+| ~SPC a a~ | Choose the target: the clipboard, a Rex pane or a tmux pane     |
+| ~SPC a r~ | Send =@file=, plus the selected lines when a region is active   |
+| ~SPC a s~ | Send the region as a fenced code block                          |
+| ~SPC a x~ | Send Flymake diagnostics: the buffer's, or those in the region  |
+| ~SPC a h~ | Send the git hunk at point (read from the saved file)           |
+| ~SPC a d~ | Pick a changed file (git status) and open it                    |
+| ~SPC a w~ | Switch to another git worktree                                  |
+| ~SPC a c~ | Show the agent pane's screen and scrollback                     |
+| ~SPC a m~ | Toggle live tailing of that buffer                              |
+
+The picker lists the panes of every Rex session and every tmux session, this session first and
+marked with =●=. With no pane to choose from, text goes to the clipboard and Emacs asks again
+next time. Paths are full, with =~= for home (=@~/project/src/main.py=), because the agent
+resolves them from its own working directory. Multi-line text goes as a bracketed paste, so the
+agent does not submit at the first newline. A daemon has no terminal environment of its own, so
+~rex~ and ~tmux~ run with the client frame's environment. =SPC a c= and =SPC a m= need a Rex or
+tmux pane; the clipboard cannot be read back.
+
+Tests: =tests/test-kp-agents.el= (the tmux tests use a private tmux server).
 
 * File Structure
 
@@ -139,6 +158,9 @@ environment of its own, so ~rex~ runs with the client frame's environment.
 ├── post-init.el             # Module loader (dispatches denote vs full)
 ├── bin/
 │   └── jdtls-java           # Runs jdtls on a JDK 21+ (Java via eglot)
+├── tests/                   # ERT tests: agent bridge, elfeed
+│   ├── test-kp-agents.el
+│   └── test-kp-elfeed.el
 └── lisp/
     ├── init-evil.el         # Evil + general.el + which-key, pane navigation
     ├── init-completion.el   # Vertico + corfu + consult + embark
@@ -147,7 +169,8 @@ environment of its own, so ~rex~ runs with the client frame's environment.
     ├── init-languages.el    # Python, Java, LaTeX, Rust, R, SQL, Markdown
     ├── init-org.el          # Org-mode, citations, denote, babel
     ├── init-latex-classes.el  # LaTeX export class definitions
-    ├── init-agents.el       # Rex bridge to terminal agents (SPC a)
+    ├── init-agents.el       # Bridge to agents in T3 Code, Rex and tmux (SPC a)
+    ├── kp-elfeed.el         # Topic tags and a JSON Lines export for elfeed
     └── init-denote-server.el  # Minimal init for the denote daemon
 #+end_example
 
@@ -189,8 +212,12 @@ LSP: eglot (built-in) with texlab (LaTeX), sqls (SQL).
 Tree-sitter: treesit-auto (grammar auto-install, deferred to ~after-init-hook~). Direnv: envrc.
 Formatting: apheleia (async, sqlfluff for Oracle SQL).
 PDF: pdf-tools.
+Feeds: elfeed with elfeed-org. The feed list and the topics come from a private settings file
+outside this repo; =lisp/kp-elfeed.el= tags new entries that match a topic and writes every
+entry to =entries.jsonl= in the elfeed database folder after each fetch, for tools outside Emacs.
+Tests: =tests/test-kp-elfeed.el=.
 
-*Packages:* magit, treesit-auto, envrc, apheleia, pdf-tools, vundo
+*Packages:* magit, treesit-auto, envrc, apheleia, pdf-tools, vundo, elfeed, elfeed-org
 
 ** ~init-languages.el~ — Languages
 
@@ -233,8 +260,8 @@ Pure config — no packages.
 
 ** ~init-agents.el~ — Agent Bridge
 
-Sends code from Emacs to an agent running in a Rex pane and reads the agent's screen back.
-See [[*Agent bridge (Rex)][Agent bridge (Rex)]]. Pure config — no packages.
+Sends code, diagnostics and git hunks from Emacs to an agent in T3 Code, Rex or tmux and reads
+the agent's screen back. See [[*Agent bridge (T3 Code, Rex, tmux)][Agent bridge (T3 Code, Rex, tmux)]]. Pure config — no packages.
 
 ** ~init-denote-server.el~ — Lightweight Denote Daemon
 
@@ -274,10 +301,15 @@ Dispatch logic in ~post-init.el~:
 
 | Key       | Action                                   |
 |-----------+------------------------------------------|
-| ~SPC a a~ | Choose agent pane                        |
+| ~SPC a a~ | Choose target (clipboard, Rex pane, tmux pane) |
 | ~SPC a r~ | Send reference (=@file=, lines)          |
 | ~SPC a s~ | Send region as a fenced block            |
-| ~SPC a c~ | Show agent pane                          |
+| ~SPC a x~ | Send Flymake diagnostics (buffer or region) |
+| ~SPC a h~ | Send the git hunk at point               |
+| ~SPC a d~ | Open a changed file (git status)         |
+| ~SPC a w~ | Switch git worktree                      |
+| ~SPC a c~ | Show the agent pane's screen             |
+| ~SPC a m~ | Toggle live tail of that screen          |
 
 Embark act, formerly ~SPC a~, is ~SPC e a~.
 
@@ -362,6 +394,8 @@ Embark act, formerly ~SPC a~, is ~SPC e a~.
 |---------+---------------|
 | ~SPC o a~ | Org agenda    |
 | ~SPC o p~ | Project dired |
+| ~SPC o f~ | Feeds (elfeed): recent unread, topic hits first |
+| ~SPC o F~ | Feeds, every unread entry               |
 
 ** Project (~SPC p~)
 
@@ -547,7 +581,7 @@ port install bash coreutils ripgrep fd enchant2 hunspell-en \
 | Tool | Purpose                                     | Required? | Install               |
 |------+---------------------------------------------+-----------+-----------------------|
 | rex  | Agent bridge (~SPC a~), Rex pane navigation | Optional  | ships with the Rex terminal |
-| tmux | tmux pane navigation                        | Optional  | ~port install tmux~     |
+| tmux | Agent bridge (~SPC a~), tmux pane navigation | Optional  | ~port install tmux~     |
 
 *** Search
 
