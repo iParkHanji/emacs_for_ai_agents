@@ -165,7 +165,7 @@ Tests: =tests/test-kp-agents.el= (the tmux tests use a private tmux server).
     ├── init-evil.el         # Evil + general.el + which-key, pane navigation
     ├── init-completion.el   # Vertico + corfu + consult + embark
     ├── init-ui.el           # Theme, fonts, modeline, editor defaults
-    ├── init-tools.el        # Magit, eglot, treesit, formatting, spell
+    ├── init-tools.el        # Magit, eglot, treesit, formatting, feeds
     ├── init-languages.el    # Python, Java, LaTeX, Rust, R, SQL, Markdown
     ├── init-org.el          # Org-mode, citations, denote, babel
     ├── init-latex-classes.el  # LaTeX export class definitions
@@ -535,7 +535,7 @@ as the Neovim configuration.
 
 ** Minimal Setup
 
-For basic Evil + completion + UI editing (no LaTeX, no LSP, no spell check):
+For basic Evil + completion + UI editing (no LaTeX, no LSP):
 
 #+begin_src bash
 # macOS (MacPorts)
@@ -546,7 +546,7 @@ port install bash coreutils ripgrep fd
 
 #+begin_src bash
 # macOS (MacPorts)
-port install bash coreutils ripgrep fd enchant2 hunspell-en \
+port install bash coreutils ripgrep fd \
   texlive texlab latexmk python313 uv
 #+end_src
 
