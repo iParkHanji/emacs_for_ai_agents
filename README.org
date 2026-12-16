@@ -232,9 +232,11 @@ LaTeX: AUCTeX (~tex~) with xetex engine + PDF mode, cdlatex (snippets), laas (au
 Markdown: native syntax highlighting in fenced code blocks (~markdown-fontify-code-blocks-natively~), faces aligned with org-mode.
 SQL: ~sql-mode~ with SQLcl for Oracle, kept as a reference setup; connections come from the
 environment, none are named here.
-Jargon check: eglot runs ~silverplate~ (the author's own prose checker) on Org and Markdown
-files in folders that opt in with =.silverplate.toml= or =.jargon-terms.csv=; nothing starts
-unless ~silverplate~ is installed.
+Prose check: eglot runs [[https://github.com/ie-on-ai/silverplate][silverplate]] (~silverplate lsp~,
+the author's local word-list checker for Korean and English drafts) on Org and Markdown files in
+folders that opt in with =.silverplate.toml= or =.jargon-terms.csv=; ~M-x eglot~ checks any Org or
+Markdown buffer. A ~silverplate-env~ wrapper on =PATH= is used first if present, else ~silverplate~
+on =PATH=. Nothing starts unless it is installed; add word lists as its README describes.
 Also: Rust (rustic), R (ess), C.
 
 *Packages:* tex (AUCTeX), cdlatex, laas, rustic, ess, markdown-mode
@@ -561,13 +563,14 @@ port install bash coreutils ripgrep fd \
 
 *** Language Servers
 
-| Server | Mode  | Required?        | Install                                                    |
-|--------+-------+------------------+------------------------------------------------------------|
-| pyright | Python | Required (Python) | ~port install pyright~                                     |
-| texlab | LaTeX | Required (LaTeX) | ~port install texlab~                                        |
-| jdtls  | Java  | Required (Java)  | PATH or =~/.local/share/jdtls= |
-| sqls   | SQL   | Required (SQL)   | ~go install github.com/sqls-server/sqls@latest~              |
-| R      | R     | Required (R)     | ~install.packages("languageserver")~ in R                    |
+| Server      | Mode          | Required?         | Install                                                                                                               |
+|-------------+---------------+-------------------+-----------------------------------------------------------------------------------------------------------------------|
+| pyright     | Python        | Required (Python) | ~port install pyright~                                                                                                |
+| texlab      | LaTeX         | Required (LaTeX)  | ~port install texlab~                                                                                                 |
+| jdtls       | Java          | Required (Java)   | PATH or =~/.local/share/jdtls=                                                                                        |
+| sqls        | SQL           | Required (SQL)    | ~go install github.com/sqls-server/sqls@latest~                                                                       |
+| R           | R             | Required (R)      | ~install.packages("languageserver")~ in R                                                                             |
+| [[https://github.com/ie-on-ai/silverplate][silverplate]] | Org, Markdown | Optional          | Prebuilt binary from GitHub Releases or ~cargo install --path . --locked~ from a clone on =PATH=, plus word lists |
 
 *** TeX
 
