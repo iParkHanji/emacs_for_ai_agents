@@ -186,17 +186,25 @@
 ;; --- Emacs Lisp ---
 (add-hook 'emacs-lisp-mode-hook #'turn-on-eldoc-mode)
 
-;; --- Jargon check (silverplate) ---
-;; Underlines words a non-engineer reader would stumble on, in org and Markdown
-;; files inside a folder that opts in (.silverplate.toml or .jargon-terms.csv in it
-;; or a parent).  eglot attaches every buffer of a project to a running server,
-;; so an automatic start asks the server to skip documents outside opted-in
-;; folders (requireProject).  M-x eglot by hand checks any buffer.
+;; --- Prose check (silverplate) ---
+;; https://github.com/ie-on-ai/silverplate
+;; Flags words your lists mark in Org and Markdown files inside a folder that opts in
+;; (.silverplate.toml or .jargon-terms.csv in it or a parent).  Prefers a
+;; `silverplate-env' wrapper on PATH (loads env for the daemon), else `silverplate'.
+;; eglot attaches every buffer of a project to a running server, so an automatic start
+;; asks the server to skip documents outside opted-in folders (requireProject).
+;; M-x eglot by hand checks any Org or Markdown buffer.
+(defun kp/silverplate-executable ()
+  "Return `silverplate-env' on PATH when present, else `silverplate'."
+  (or (executable-find "silverplate-env")
+      (executable-find "silverplate")))
+
 (defun kp/silverplate-contact (interactive _project)
-  "Eglot contact for silverplate; INTERACTIVE starts check every buffer."
-  (if interactive
-      '("silverplate-env" "lsp")
-    '("silverplate-env" "lsp" :initializationOptions (:requireProject t))))
+  "Eglot contact for silverplate; INTERACTIVE checks any Org/Markdown buffer."
+  (let ((bin (or (kp/silverplate-executable) "silverplate")))
+    (if interactive
+        (list bin "lsp")
+      (list bin "lsp" :initializationOptions '(:requireProject t)))))
 
 (defun kp/silverplate-opted-in-p ()
   "Non-nil when the current file sits in a folder that opts in to silverplate."
@@ -209,8 +217,8 @@
               (file-exists-p (expand-file-name ".jargon-terms.csv" dir)))))))
 
 (defun kp/silverplate-maybe-ensure ()
-  "Start silverplate through eglot when this file opts in and silverplate is installed."
-  (when (and (executable-find "silverplate") (kp/silverplate-opted-in-p))
+  "Start silverplate via eglot in opted-in folders when installed."
+  (when (and (kp/silverplate-executable) (kp/silverplate-opted-in-p))
     (kp/eglot-ensure-safe)))
 
 (with-eval-after-load 'eglot
