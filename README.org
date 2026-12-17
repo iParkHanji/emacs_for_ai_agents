@@ -607,7 +607,7 @@ Fonts are only loaded in GUI frames. Terminal Emacs uses the terminal emulator f
 - ~evil-want-C-i-jump~ set to ~nil~: frees TAB for ~org-cycle~ in terminal, but loses ~C-i~ jump-forward.
 - See [[file:docs/daemon-perf-tuning.org][Daemon Performance Tuning]] for profiling methodology and optimization decisions.
 - ~TeX-master~ prompts on first open of ~.tex~ files (set to ~t~ = self by default).
-- ~kp/eglot-ensure-safe~ guards eglot: skips LSP start if no GUI frame exists (daemon safety).
+- ~kp/eglot-ensure-safe~ guards eglot: skips LSP start if no client frame exists (daemon safety).
 - ~pdf-tools~ does not work in terminal Emacs; falls back to ~Preview.app~ for PDF viewing.
 
 * Testing

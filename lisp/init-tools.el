@@ -25,9 +25,12 @@
 
 ;; --- Eglot (built-in) ---
 (defun kp/eglot-ensure-safe ()
-  "Start eglot only when a graphical frame exists (prevents daemon freeze)."
+  "Start eglot only when an interactive client frame exists (prevents daemon freeze)."
   (when (or (not (daemonp))
-            (cl-some #'display-graphic-p (frame-list)))
+            (cl-some (lambda (f)
+                       (or (display-graphic-p f)
+                           (frame-parameter f 'tty-type)))
+                     (frame-list)))
     (eglot-ensure)))
 
 (with-eval-after-load 'eglot

@@ -125,6 +125,7 @@
 (add-hook 'after-init-hook
           (lambda ()
             (pixel-scroll-precision-mode 1)
+            (unless noninteractive (xterm-mouse-mode 1))
             (global-visual-line-mode 1)
             (global-subword-mode 1)
             (display-time-mode 1)

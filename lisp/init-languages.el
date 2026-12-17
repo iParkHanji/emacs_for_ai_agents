@@ -155,6 +155,10 @@
 ;; --- Rust (on-demand) ---
 (use-package rustic
   :defer t
+  :init
+  ;; Use built-in eglot (via kp/eglot-ensure-safe), never lsp-mode.
+  (setq rustic-lsp-setup-p nil
+        rustic-lsp-client 'eglot)
   :config
   (setq rustic-format-on-save t
         rustic-indent-offset 2)
