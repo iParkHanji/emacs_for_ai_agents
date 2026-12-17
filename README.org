@@ -4,9 +4,9 @@
 
 ** Screenshots
 
-| Dark                        | Light                        |
-|-----------------------------+------------------------------|
-| [[file:docs/hanji-dark.png]]  | [[file:docs/hanji-light.png]]  |
+| Dark                     | Light                     |
+|--------------------------+---------------------------|
+| [[file:docs/hanji-dark.png]] | [[file:docs/hanji-light.png]] |
 
 The images render a neutral demo file (a sieve of Eratosthenes) with the real
 ~hanji-dark~ and ~hanji-light~ face colours, drawn as HTML and captured in a
@@ -20,9 +20,9 @@ write notes and send code back. Built on [[https://github.com/jamescherti/minima
 Evil, SPC leader keys and eight modules under =lisp/=. Migrated from Doom Emacs for full
 control without framework abstractions.
 
-| Emacs    | 29.1 or later (tested on 31.1)                                    |
-| OS       | macOS (Apple Silicon); should work on Linux                       |
-| Terminal | any; pane navigation knows tmux and Rex                           |
+| Emacs    | 29.1 or later (tested on 31.1)                                                                       |
+| OS       | macOS (Apple Silicon); should work on Linux                                                          |
+| Terminal | any; pane navigation knows tmux and Rex                                                              |
 | Agents   | ~SPC a~: send code, diagnostics and git hunks to an agent (T3 Code, Rex or tmux), read its screen back |
 
 The keys match the companion [[https://github.com/iParkHanji/neovim_for_ai_agents][Neovim configuration]] where the two overlap:
@@ -74,10 +74,14 @@ emacsclient -s "$S" -e '(list init-file-had-error (emacs-init-time))'
 
 *** Shell Aliases (=~/.config/zsh/.zshrc=)
 
-| Alias | Mode     | Command                                                             |
-|-------+----------+---------------------------------------------------------------------|
-| =ec=  | GUI      | =emacsclient --socket-name=$HOME/.config/emacs/server/server -c -n= |
-| =ect= | Terminal | =emacsclient --socket-name=$HOME/.config/emacs/server/server -nw=   |
+| Alias | Mode     | Command                                                                                    |
+|-------+----------+--------------------------------------------------------------------------------------------|
+| =ec=    | GUI      | =emacsclient --socket-name=$HOME/.config/emacs/server/server -c -n=                          |
+| =ect=   | Terminal | =TERM=xterm-direct= (or =tmux-direct= in tmux) =emacsclient --socket-name=.../server/server -nw= |
+
+Emacs ignores =COLORTERM=truecolor= and reads color depth only from terminfo, so =ect= selects
+=xterm-direct= (or =tmux-direct= inside tmux) to enable 24-bit TrueColor in modern terminals
+(T3 Code, Ghostty/cmux, WezTerm, tmux).
 
 The framework files (~early-init.el~, ~init.el~) should not be modified directly.
 User configuration goes in ~pre-early-init.el~, ~post-init.el~, and ~lisp/*.el~.
@@ -107,23 +111,23 @@ terminal frame in the next pane (=ect=) or as a GUI frame. A review loop:
 
 =lisp/init-agents.el= finds where the agent runs, in this order:
 
-| Target        | When                                            | How text arrives                          |
-|---------------+-------------------------------------------------+-------------------------------------------|
-| Rex pane      | Emacs runs inside Rex (=$REX_BLOCK=, =rex= installed) | =rex send=, and =rex capture= to read back |
-| tmux pane     | Emacs runs inside tmux (=$TMUX=, =tmux= installed)    | =tmux paste-buffer=, and =capture-pane=    |
-| Clipboard     | anywhere else, e.g. T3 Code's terminal drawer   | copied; paste with Cmd+V (OSC 52 over SSH) |
+| Target    | When                                              | How text arrives                           |
+|-----------+---------------------------------------------------+--------------------------------------------|
+| Rex pane  | Emacs runs inside Rex (=$REX_BLOCK=, =rex= installed) | =rex send=, and =rex capture= to read back     |
+| tmux pane | Emacs runs inside tmux (=$TMUX=, =tmux= installed)    | =tmux paste-buffer=, and =capture-pane=        |
+| Clipboard | anywhere else, e.g. T3 Code's terminal drawer     | copied; paste with Cmd+V (OSC 52 over SSH) |
 
-| Key       | Action                                                          |
-|-----------+-----------------------------------------------------------------|
-| ~SPC a a~ | Choose the target: the clipboard, a Rex pane or a tmux pane     |
-| ~SPC a r~ | Send =@file=, plus the selected lines when a region is active   |
-| ~SPC a s~ | Send the region as a fenced code block                          |
-| ~SPC a x~ | Send Flymake diagnostics: the buffer's, or those in the region  |
-| ~SPC a h~ | Send the git hunk at point (read from the saved file)           |
-| ~SPC a d~ | Pick a changed file (git status) and open it                    |
-| ~SPC a w~ | Switch to another git worktree                                  |
-| ~SPC a c~ | Show the agent pane's screen and scrollback                     |
-| ~SPC a m~ | Toggle live tailing of that buffer                              |
+| Key     | Action                                                         |
+|---------+----------------------------------------------------------------|
+| ~SPC a a~ | Choose the target: the clipboard, a Rex pane or a tmux pane    |
+| ~SPC a r~ | Send =@file=, plus the selected lines when a region is active    |
+| ~SPC a s~ | Send the region as a fenced code block                         |
+| ~SPC a x~ | Send Flymake diagnostics: the buffer's, or those in the region |
+| ~SPC a h~ | Send the git hunk at point (read from the saved file)          |
+| ~SPC a d~ | Pick a changed file (git status) and open it                   |
+| ~SPC a w~ | Switch to another git worktree                                 |
+| ~SPC a c~ | Show the agent pane's screen and scrollback                    |
+| ~SPC a m~ | Toggle live tailing of that buffer                             |
 
 The picker lists the panes of every Rex session and every tmux session, this session first and
 marked with =●=. With no pane to choose from, text goes to the clipboard and Emacs asks again
@@ -267,17 +271,17 @@ the agent's screen back. See the section "Agent bridge (T3 Code, Rex, tmux)" abo
 
 ** Agent (~SPC a~)
 
-| Key       | Action                                   |
-|-----------+------------------------------------------|
+| Key     | Action                                         |
+|---------+------------------------------------------------|
 | ~SPC a a~ | Choose target (clipboard, Rex pane, tmux pane) |
-| ~SPC a r~ | Send reference (=@file=, lines)          |
-| ~SPC a s~ | Send region as a fenced block            |
-| ~SPC a x~ | Send Flymake diagnostics (buffer or region) |
-| ~SPC a h~ | Send the git hunk at point               |
-| ~SPC a d~ | Open a changed file (git status)         |
-| ~SPC a w~ | Switch git worktree                      |
-| ~SPC a c~ | Show the agent pane's screen             |
-| ~SPC a m~ | Toggle live tail of that screen          |
+| ~SPC a r~ | Send reference (=@file=, lines)                  |
+| ~SPC a s~ | Send region as a fenced block                  |
+| ~SPC a x~ | Send Flymake diagnostics (buffer or region)    |
+| ~SPC a h~ | Send the git hunk at point                     |
+| ~SPC a d~ | Open a changed file (git status)               |
+| ~SPC a w~ | Switch git worktree                            |
+| ~SPC a c~ | Show the agent pane's screen                   |
+| ~SPC a m~ | Toggle live tail of that screen                |
 
 Embark act, formerly ~SPC a~, is ~SPC e a~.
 
@@ -358,12 +362,12 @@ Embark act, formerly ~SPC a~, is ~SPC e a~.
 
 ** Open (~SPC o~)
 
-| Key     | Action        |
-|---------+---------------|
-| ~SPC o a~ | Org agenda    |
-| ~SPC o p~ | Project dired |
+| Key     | Action                                          |
+|---------+-------------------------------------------------|
+| ~SPC o a~ | Org agenda                                      |
+| ~SPC o p~ | Project dired                                   |
 | ~SPC o f~ | Feeds (elfeed): recent unread, topic hits first |
-| ~SPC o F~ | Feeds, every unread entry               |
+| ~SPC o F~ | Feeds, every unread entry                       |
 
 ** Project (~SPC p~)
 
@@ -484,8 +488,8 @@ key moves to the tmux pane (inside tmux, stopping at tmux's edge) or to the Rex 
 pane). The daemon reads =TMUX= and =REX_BLOCK= from the client frame's environment. Same keys
 as the Neovim configuration.
 
-| Key   | Action     |
-|-------+------------|
+| Key | Action     |
+|-----+------------|
 | ~C-h~ | Pane left  |
 | ~C-j~ | Pane down  |
 | ~C-k~ | Pane up    |
@@ -529,13 +533,13 @@ port install bash coreutils ripgrep fd \
 
 *** Language Servers
 
-| Server      | Mode          | Required?         | Install                                                                                                               |
-|-------------+---------------+-------------------+-----------------------------------------------------------------------------------------------------------------------|
-| pyright     | Python        | Required (Python) | ~port install pyright~                                                                                                |
-| texlab      | LaTeX         | Required (LaTeX)  | ~port install texlab~                                                                                                 |
-| jdtls       | Java          | Required (Java)   | PATH or =~/.local/share/jdtls=                                                                                        |
-| sqls        | SQL           | Required (SQL)    | ~go install github.com/sqls-server/sqls@latest~                                                                       |
-| R           | R             | Required (R)      | ~install.packages("languageserver")~ in R                                                                             |
+| Server      | Mode          | Required?         | Install                                                                                                       |
+|-------------+---------------+-------------------+---------------------------------------------------------------------------------------------------------------|
+| pyright     | Python        | Required (Python) | ~port install pyright~                                                                                          |
+| texlab      | LaTeX         | Required (LaTeX)  | ~port install texlab~                                                                                           |
+| jdtls       | Java          | Required (Java)   | PATH or =~/.local/share/jdtls=                                                                                  |
+| sqls        | SQL           | Required (SQL)    | ~go install github.com/sqls-server/sqls@latest~                                                                 |
+| R           | R             | Required (R)      | ~install.packages("languageserver")~ in R                                                                       |
 | [[https://github.com/ie-on-ai/silverplate][silverplate]] | Org, Markdown | Optional          | Prebuilt binary from GitHub Releases or ~cargo install --path . --locked~ from a clone on =PATH=, plus word lists |
 
 *** TeX
@@ -547,10 +551,10 @@ port install bash coreutils ripgrep fd \
 
 *** Agents (optional)
 
-| Tool | Purpose                                     | Required? | Install               |
-|------+---------------------------------------------+-----------+-----------------------|
-| rex  | Agent bridge (~SPC a~), Rex pane navigation | Optional  | ships with the Rex terminal |
-| tmux | Agent bridge (~SPC a~), tmux pane navigation | Optional  | ~port install tmux~     |
+| Tool | Purpose                                    | Required? | Install                     |
+|------+--------------------------------------------+-----------+-----------------------------|
+| rex  | Agent bridge (~SPC a~), Rex pane navigation  | Optional  | ships with the Rex terminal |
+| tmux | Agent bridge (~SPC a~), tmux pane navigation | Optional  | ~port install tmux~           |
 
 *** Search
 
@@ -576,9 +580,9 @@ Grammars are installed on first use when ~treesit-auto-install~ is set to ~promp
 
 *** Java
 
-| Tool               | Purpose  | Required?       | Install                                                                                      |
-|--------------------+----------+-----------------+----------------------------------------------------------------------------------------------|
-| OpenJDK 21 or later | Runtime  | Required (Java) | ~port install openjdk21-temurin~                    |
+| Tool                | Purpose  | Required?       | Install                                                     |
+|---------------------+----------+-----------------+-------------------------------------------------------------|
+| OpenJDK 21 or later | Runtime  | Required (Java) | ~port install openjdk21-temurin~                              |
 | jdtls               | Java LSP | Required (Java) | =jdtls= on PATH or the manual install in =~/.local/share/jdtls= |
 
 *** Fonts
@@ -605,6 +609,7 @@ Fonts are only loaded in GUI frames. Terminal Emacs uses the terminal emulator f
 * Known Issues
 
 - ~evil-want-C-i-jump~ set to ~nil~: frees TAB for ~org-cycle~ in terminal, but loses ~C-i~ jump-forward.
+- Terminal Emacs under ~TERM=xterm-256color~ quantizes subtle theme backgrounds (such as Magit diffs) into harsh 256-color cube shades because Emacs ignores ~COLORTERM=truecolor~. Launch terminal frames with ~TERM=xterm-direct~ (or ~TERM=tmux-direct~ inside tmux), which the ~ect~ helper sets automatically.
 - See [[file:docs/daemon-perf-tuning.org][Daemon Performance Tuning]] for profiling methodology and optimization decisions.
 - ~TeX-master~ prompts on first open of ~.tex~ files (set to ~t~ = self by default).
 - ~kp/eglot-ensure-safe~ guards eglot: skips LSP start if no client frame exists (daemon safety).
