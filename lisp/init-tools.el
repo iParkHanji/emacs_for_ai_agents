@@ -162,7 +162,7 @@
   :config
   (elfeed-org))
 
-;; Daily fetch at 07:30, in the main daemon only (the denote daemon, plain sessions and batch runs skip it).
+;; Daily fetch at 07:30, in the daemon only (plain sessions and batch runs skip it).
 ;; If the Mac sleeps through 07:30, the timer fires once on wake. Elfeed saves new entries itself when Emacs is idle.
 (defun kp/seconds-until (hour minute)
   "Seconds from now until HOUR:MINUTE next comes round, today or tomorrow.

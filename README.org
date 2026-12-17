@@ -51,19 +51,11 @@ emacs   # first run: use-package installs the packages
 For daemon mode:
 
 #+begin_src bash
-emacs --daemon              # full daemon
-emacs --daemon=denote       # lightweight daemon for quick notes
+emacs --daemon
 #+end_src
 
-Both daemons can run under launchd (=RunAtLoad= + =KeepAlive=):
-
-| Daemon  | LaunchAgent            | Socket                          |
-|---------+------------------------+---------------------------------|
-| default | =org.gnu.emacs.daemon= | =~/.config/emacs/server/server= |
-| denote  | =org.gnu.emacs.denote= | =~/.config/emacs/server/denote= |
-
-With two daemons, name the socket on every ~emacsclient~ call (=-s ~/.config/emacs/server/server=);
-a bare ~emacsclient~ goes to whichever socket =EMACS_SOCKET_NAME= names.
+The daemon can run under launchd (=RunAtLoad= + =KeepAlive=) via =org.gnu.emacs.daemon=,
+listening on =~/.config/emacs/server/server=.
 
 *** Restarting a daemon
 
@@ -82,15 +74,10 @@ emacsclient -s "$S" -e '(list init-file-had-error (emacs-init-time))'
 
 *** Shell Aliases (=~/.config/zsh/.zshrc=)
 
-| Alias  | Daemon | Mode     | Command                                     |
-|--------+--------+----------+---------------------------------------------|
-| =ec=   | denote | GUI      | Quick note viewing/editing                  |
-| =ect=  | denote | Terminal | Quick note viewing/editing in terminal      |
-| =ecf=  | full   | GUI      | Full editing (magit, LSP, LaTeX, languages) |
-| =ecft= | full   | Terminal | Full editing in terminal                    |
-
-Use =ecf= / =ecft= when you need magit, eglot/LSP, AUCTeX, citar, treesit-auto, envrc or the
-agent bridge.
+| Alias | Mode     | Command                                                             |
+|-------+----------+---------------------------------------------------------------------|
+| =ec=  | GUI      | =emacsclient --socket-name=$HOME/.config/emacs/server/server -c -n= |
+| =ect= | Terminal | =emacsclient --socket-name=$HOME/.config/emacs/server/server -nw=   |
 
 The framework files (~early-init.el~, ~init.el~) should not be modified directly.
 User configuration goes in ~pre-early-init.el~, ~post-init.el~, and ~lisp/*.el~.
@@ -98,7 +85,7 @@ User configuration goes in ~pre-early-init.el~, ~post-init.el~, and ~lisp/*.el~.
 * Working with agents
 
 The agent runs in a terminal pane and edits files; Emacs is open beside it, either as a
-terminal frame in the next pane (=ecft=) or as a GUI frame. A review loop:
+terminal frame in the next pane (=ect=) or as a GUI frame. A review loop:
 
 1. *See the change.* ~SPC g g~ opens Magit status: stage, unstage or discard hunk by hunk.
    ~diff-hl~ marks changed lines in the fringe, and buffers of files the agent rewrote revert
@@ -155,7 +142,7 @@ Tests: =tests/test-kp-agents.el= (the tmux tests use a private tmux server).
 ├── early-init.el            # minimal-emacs.d bootstrap (DO NOT EDIT)
 ├── init.el                  # Package setup, use-package (DO NOT EDIT)
 ├── pre-early-init.el        # Frame defaults, UI features, CA bundle (user hook)
-├── post-init.el             # Module loader (dispatches denote vs full)
+├── post-init.el             # Module loader
 ├── bin/
 │   └── jdtls-java           # Runs jdtls on a JDK 21+ (Java via eglot)
 ├── tests/                   # ERT tests: agent bridge, elfeed
@@ -170,8 +157,7 @@ Tests: =tests/test-kp-agents.el= (the tmux tests use a private tmux server).
     ├── init-org.el          # Org-mode, citations, denote, babel
     ├── init-latex-classes.el  # LaTeX export class definitions
     ├── init-agents.el       # Bridge to agents in T3 Code, Rex and tmux (SPC a)
-    ├── kp-elfeed.el         # Topic tags and a JSON Lines export for elfeed
-    └── init-denote-server.el  # Minimal init for the denote daemon
+    └── kp-elfeed.el         # Topic tags and a JSON Lines export for elfeed
 #+end_example
 
 * Module Reference
@@ -265,26 +251,6 @@ Pure config — no packages.
 Sends code, diagnostics and git hunks from Emacs to an agent in T3 Code, Rex or tmux and reads
 the agent's screen back. See the section "Agent bridge (T3 Code, Rex, tmux)" above. Pure config — no packages.
 
-** ~init-denote-server.el~ — Lightweight Denote Daemon
-
-Minimal init loaded when =emacs --daemon=denote= is used: a fast-starting daemon for quick
-note windows (a launcher such as Raycast can open them).
-
-*Packages:* evil, general, which-key, vertico, orderless, modus-themes, hanji-themes,
-doom-modeline, org, org-modern, denote
-
-*Skips:* evil-collection, corfu, cape, marginalia, consult, embark, treesit-auto, envrc, magit,
-apheleia, pdf-tools, all language modes, LaTeX classes, citar, ess, org-noter, org-download,
-engrave-faces, the agent bridge
-
-Dispatch logic in ~post-init.el~:
-
-#+begin_src elisp
-(when (equal (daemonp) "denote")
-  (require 'init-denote-server))
-#+end_src
-
-=(daemonp)= returns the daemon name as a string with =--daemon=NAME=.
 
 * Key Bindings
 
@@ -639,8 +605,6 @@ Fonts are only loaded in GUI frames. Terminal Emacs uses the terminal emulator f
 * Known Issues
 
 - ~evil-want-C-i-jump~ set to ~nil~: frees TAB for ~org-cycle~ in terminal, but loses ~C-i~ jump-forward.
-- The full daemon loads many more features than the denote daemon; use =--daemon=denote= for
-  quick notes (no envrc, treesit-auto or magit hooks).
 - See [[file:docs/daemon-perf-tuning.org][Daemon Performance Tuning]] for profiling methodology and optimization decisions.
 - ~TeX-master~ prompts on first open of ~.tex~ files (set to ~t~ = self by default).
 - ~kp/eglot-ensure-safe~ guards eglot: skips LSP start if no GUI frame exists (daemon safety).

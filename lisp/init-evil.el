@@ -228,14 +228,21 @@
       mac-right-option-modifier  'meta
       mac-pass-control-to-system nil)
 
-;; Restart daemon: kill and re-launch emacs --daemon
+;; Restart daemon: under macOS launchd (KeepAlive), kill-emacs lets launchd
+;; respawn cleanly; otherwise spawn a fresh daemon before exiting.
 (defun kp/restart-daemon ()
   "Kill running Emacs daemon and start a fresh one."
   (interactive)
   (when (daemonp)
-    (let ((default-directory (expand-file-name "~/")))
-      (start-process "emacs-daemon" nil "emacs" "--daemon"))
-    (kill-emacs)))
+    (let ((managed-by-launchd
+           (and (eq system-type 'darwin)
+                (zerop (call-process "launchctl" nil nil nil
+                                     "print"
+                                     (format "gui/%d/org.gnu.emacs.daemon" (user-uid)))))))
+      (unless managed-by-launchd
+        (let ((default-directory (expand-file-name "~/")))
+          (start-process "emacs-daemon" nil "emacs" "--daemon")))
+      (kill-emacs))))
 
 ;; Window zoom toggle (matches tmux C-b z, nvim C-w z)
 (defvar kp/window-zoom-config nil "Saved window config for zoom toggle.")
