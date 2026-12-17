@@ -147,8 +147,6 @@ Tests: =tests/test-kp-agents.el= (the tmux tests use a private tmux server).
 ├── init.el                  # Package setup, use-package (DO NOT EDIT)
 ├── pre-early-init.el        # Frame defaults, UI features, CA bundle (user hook)
 ├── post-init.el             # Module loader
-├── bin/
-│   └── jdtls-java           # Runs jdtls on a JDK 21+ (Java via eglot)
 ├── tests/                   # ERT tests: agent bridge, elfeed
 │   ├── test-kp-agents.el
 │   └── test-kp-elfeed.el
@@ -157,7 +155,7 @@ Tests: =tests/test-kp-agents.el= (the tmux tests use a private tmux server).
     ├── init-completion.el   # Vertico + corfu + consult + embark
     ├── init-ui.el           # Theme, fonts, modeline, editor defaults
     ├── init-tools.el        # Magit, eglot, treesit, formatting, feeds
-    ├── init-languages.el    # Python, Java, LaTeX, Rust, R, SQL, Markdown
+    ├── init-languages.el    # Python, LaTeX, Rust, R, SQL, Markdown
     ├── init-org.el          # Org-mode, citations, denote, babel
     ├── init-latex-classes.el  # LaTeX export class definitions
     ├── init-agents.el       # Bridge to agents in T3 Code, Rex and tmux (SPC a)
@@ -213,11 +211,6 @@ Tests: =tests/test-kp-elfeed.el=.
 
 Python: eglot with =pyright-langserver=; eglot takes the first server it finds, and pyright
 comes before =ruff server= in its list.
-Java: jdtls via eglot. =kp/jdtls-executable= finds the launcher: =jdtls= on PATH, then the
-manual install =~/.local/share/jdtls/bin/jdtls=. jdtls needs JDK 21 or newer: the launcher gets
-=bin/jdtls-java= as its =--java-executable=, which runs the first Java 21+ it finds in =$JAVA_HOME=,
-jenv, the usual JDK folders and =PATH=. Gradle imports use =$JAVA_HOME=, else JDK 21 at the MacPorts
-or Debian/Ubuntu path.
 LaTeX: AUCTeX (~tex~) with xetex engine + PDF mode, cdlatex (snippets), laas (auto-subscript).
 Markdown: native syntax highlighting in fenced code blocks (~markdown-fontify-code-blocks-natively~), faces aligned with org-mode.
 SQL: ~sql-mode~ with SQLcl for Oracle, kept as a reference setup; connections come from the
@@ -537,7 +530,6 @@ port install bash coreutils ripgrep fd \
 |-------------+---------------+-------------------+---------------------------------------------------------------------------------------------------------------|
 | pyright     | Python        | Required (Python) | ~port install pyright~                                                                                          |
 | texlab      | LaTeX         | Required (LaTeX)  | ~port install texlab~                                                                                           |
-| jdtls       | Java          | Required (Java)   | PATH or =~/.local/share/jdtls=                                                                                  |
 | sqls        | SQL           | Required (SQL)    | ~go install github.com/sqls-server/sqls@latest~                                                                 |
 | R           | R             | Required (R)      | ~install.packages("languageserver")~ in R                                                                       |
 | [[https://github.com/ie-on-ai/silverplate][silverplate]] | Org, Markdown | Optional          | Prebuilt binary from GitHub Releases or ~cargo install --path . --locked~ from a clone on =PATH=, plus word lists |
@@ -577,13 +569,6 @@ Grammars are installed on first use when ~treesit-auto-install~ is set to ~promp
 |---------+---------------------+-------------------+------------------------|
 | python3 | Python mode + babel | Required (Python) | ~port install python313~ |
 | uv      | Venv management     | Recommended       | ~port install uv~        |
-
-*** Java
-
-| Tool                | Purpose  | Required?       | Install                                                     |
-|---------------------+----------+-----------------+-------------------------------------------------------------|
-| OpenJDK 21 or later | Runtime  | Required (Java) | ~port install openjdk21-temurin~                              |
-| jdtls               | Java LSP | Required (Java) | =jdtls= on PATH or the manual install in =~/.local/share/jdtls= |
 
 *** Fonts
 

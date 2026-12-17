@@ -7,63 +7,6 @@
         python-shell-interpreter-args "-i")
   (add-hook 'python-ts-mode-hook #'kp/eglot-ensure-safe))
 
-;; --- Java (jdtls via eglot) ---
-;; The launcher is on PATH or in the manual install under ~/.local/share/jdtls.
-;; jdtls needs JDK 21+; bin/jdtls-java in this repository finds one even when the
-;; default `java' is older, and the launcher gets it as --java-executable.
-(defconst kp/jdtls-java
-  (expand-file-name "bin/jdtls-java"
-                    (or (bound-and-true-p minimal-emacs-user-directory) user-emacs-directory))
-  "Script that runs jdtls on the first JDK 21 or newer it finds.")
-
-(defconst kp/jdk21-home
-  (seq-find #'file-directory-p
-            '("/opt/local/Library/Java/JavaVirtualMachines/jdk-21-eclipse-temurin.jdk/Contents/Home"
-              "/usr/lib/jvm/java-21-openjdk-amd64"))
-  "JDK 21 at the usual MacPorts or Debian/Ubuntu path, or nil.")
-
-(defun kp/jdtls-executable ()
-  "Return the jdtls launcher: PATH first, then the manual install."
-  (or (executable-find "jdtls")
-      (let ((manual (expand-file-name "~/.local/share/jdtls/bin/jdtls")))
-        (and (file-executable-p manual) manual))))
-
-(with-eval-after-load 'eglot
-  (defun kp/jdtls-command (_interactive)
-    "Return jdtls command with per-project workspace directory."
-    (let* ((jdtls (or (kp/jdtls-executable)
-                      (user-error "jdtls not found: not on PATH or in ~/.local/share/jdtls")))
-           (project (project-current))
-           (root (if project (project-root project) default-directory))
-           (project-name (file-name-nondirectory (directory-file-name root)))
-           (workspace-dir (expand-file-name project-name "~/.cache/emacs-jdtls")))
-      `(,jdtls
-        "--java-executable" ,kp/jdtls-java
-        "--jvm-arg=-Xmx2G"
-        "-data" ,workspace-dir)))
-
-  (add-to-list 'eglot-server-programs '(java-mode . kp/jdtls-command))
-  (add-to-list 'eglot-server-programs '(java-ts-mode . kp/jdtls-command)))
-
-;; Per-buffer workspace settings for jdtls
-(defun kp/java-eglot-workspace-config (server)
-  "Return jdtls workspace configuration for SERVER."
-  (ignore server)
-  `(:java
-    (:import
-     (:gradle
-      (:java
-       (:home ,(or (getenv "JAVA_HOME") kp/jdk21-home))))
-     :configuration
-     (:runtimes
-      ,(if kp/jdk21-home
-           (vector (list :name "JavaSE-21" :path kp/jdk21-home :default t))
-         [])))))
-
-(setq-default eglot-workspace-configuration #'kp/java-eglot-workspace-config)
-
-(add-hook 'java-ts-mode-hook #'kp/eglot-ensure-safe)
-
 ;; --- LaTeX ---
 (use-package tex
   :ensure auctex
