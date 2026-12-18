@@ -161,6 +161,14 @@ tmux pane or T3 thread; the clipboard cannot be read back.
 
 Tests: =tests/test-kp-agents.el= (the tmux tests use a private tmux server).
 
+Key lint: =tests/test-kp-keys.el= loads the whole configuration and fails if =Esc= or =C-g= stops
+cancelling a minibuffer prompt, if a =SPC a …= or =SPC g …= key goes unbound, or if the config
+takes over a standard key (=gx= stays /open link/, =]g= and friends only exist where git signs show):
+
+#+begin_src sh
+emacs --batch -l early-init.el -l init.el -l tests/test-kp-keys.el -f ert-run-tests-batch-and-exit
+#+end_src
+
 * File Structure
 
 #+begin_example
@@ -169,9 +177,10 @@ Tests: =tests/test-kp-agents.el= (the tmux tests use a private tmux server).
 ├── init.el                  # Package setup, use-package (DO NOT EDIT)
 ├── pre-early-init.el        # Frame defaults, UI features, CA bundle (user hook)
 ├── post-init.el             # Module loader
-├── tests/                   # ERT tests: agent bridge, elfeed
+├── tests/                   # ERT tests: agent bridge, elfeed, key lint
 │   ├── test-kp-agents.el
-│   └── test-kp-elfeed.el
+│   ├── test-kp-elfeed.el
+│   └── test-kp-keys.el
 └── lisp/
     ├── init-evil.el         # Evil + general.el + which-key, pane navigation
     ├── init-completion.el   # Vertico + corfu + consult + embark
