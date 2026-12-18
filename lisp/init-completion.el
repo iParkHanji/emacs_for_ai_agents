@@ -13,6 +13,10 @@
   (completion-styles '(orderless basic))
   (completion-category-overrides '((file (styles basic partial-completion)))))
 
+;; A single Esc cancels any minibuffer prompt, as C-g does.  Evil turns a lone Esc
+;; in a terminal into <escape>; without this binding only ESC ESC ESC quits.
+(define-key minibuffer-local-map (kbd "<escape>") #'abort-minibuffers)
+
 ;; Marginalia — rich annotations in minibuffer
 (use-package marginalia
   :demand t

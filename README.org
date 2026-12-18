@@ -104,7 +104,7 @@ terminal frame in the next pane (=ect=) or as a GUI frame. A review loop:
    ~SPC a x~ sends the diagnostics of the buffer (or of the selection) and ~SPC a h~ the git hunk at
    point, in a file buffer or in a Magit status, diff or commit buffer.
    Rex, tmux and the clipboard submit nothing: you finish the sentence and press Enter in the
-   agent's prompt. A T3 thread target asks for a message and submits it.
+   agent's prompt. A T3 thread target asks for a message and submits it (~Esc~, ~C-g~ or an empty line cancels).
 4. *Read what it said.* ~SPC a c~ copies the agent pane's screen and scrollback into
    =*agent monitor*=, where you can search it and open the files it names; ~SPC a m~ keeps it
    up to date while the window is visible.
@@ -142,7 +142,7 @@ and press Enter yourself.
 | ~SPC a r~ | Send =@file=, plus the selected lines when a region is active    |
 | ~SPC a s~ | Send the region as a fenced code block                         |
 | ~SPC a x~ | Send Flymake diagnostics: the buffer's, or those in the region |
-| ~SPC a h~ | Send the git hunk at point: the one Magit shows, or in a file the saved file's |
+| ~SPC a h~ | Send the git hunk at point: the one Magit shows, or the buffer's change against HEAD |
 | ~SPC a d~ | Pick a changed file (git status) and open it                   |
 | ~SPC a w~ | Switch to another git worktree                                 |
 | ~SPC a c~ | Show the agent pane's screen and scrollback                    |

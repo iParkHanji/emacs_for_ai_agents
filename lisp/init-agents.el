@@ -567,8 +567,8 @@ hunk covers after the change; TEXT is the hunk as Magit shows it."
 (defun kp/agent-send-hunk ()
   "Send the git hunk at point to the agent.
 In a Magit buffer it is the hunk Magit shows, staged, unstaged or from a
-commit.  Elsewhere it is read from the saved file, so unsaved edits are not
-in it."
+commit.  Elsewhere it is the change in this buffer against HEAD, unsaved
+edits included, as the signs in the margin show it."
   (interactive)
   (if-let* ((m (kp/agent--magit-hunk)))
       (kp/agent--send
@@ -576,16 +576,36 @@ in it."
                (kp/agent--range-label (nth 1 m) (nth 2 m)) (nth 3 m)))
     (kp/agent--send-file-hunk)))
 
+(defun kp/agent--buffer-diff ()
+  "A `git diff -U0' of this buffer's text, saved or not, against HEAD.
+Its line numbers are the buffer's, so they match the signs diff-hl shows.
+A file git does not know yet counts as all new."
+  (let* ((path buffer-file-name)
+         (old (make-temp-file "kp-agent-old-"))
+         (new (make-temp-file "kp-agent-new-"))
+         (coding-system-for-write 'utf-8-unix))
+    (unwind-protect
+        (progn
+          (write-region nil nil new nil 'silent)
+          ;; --filters gives the text git would check out (git-crypt, eol).
+          (write-region (or (kp/agent--run "git" nil t "-C" (expand-file-name (file-name-directory path))
+                                           "cat-file" "--filters"
+                                           (concat "HEAD:./" (file-name-nondirectory path)))
+                            "")
+                        nil old nil 'silent)
+          (with-temp-buffer
+            ;; Exit status 1 only says the files differ.
+            (call-process "git" nil t nil "diff" "--no-index" "-U0" "--no-color" "--" old new)
+            (buffer-string)))
+      (delete-file old)
+      (delete-file new))))
+
 (defun kp/agent--send-file-hunk ()
   "Send the git hunk at point of this file buffer to the agent."
   (let* ((file (kp/agent--file-name))
-         (path buffer-file-name)
          (row (line-number-at-pos))
-         (diff (or (kp/agent--run "git" nil t "-C" (expand-file-name (file-name-directory path))
-                                  "diff" "-U0" "--no-color" "--" path)
-                   ""))
          (hunk (seq-find (lambda (h) (and (>= row (plist-get h :a)) (<= row (plist-get h :b))))
-                         (kp/agent--parse-hunks diff))))
+                         (kp/agent--parse-hunks (kp/agent--buffer-diff)))))
     (unless hunk
       (user-error "The cursor is not on a changed hunk"))
     (kp/agent--send

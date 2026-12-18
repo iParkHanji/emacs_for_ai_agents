@@ -126,6 +126,25 @@
                 (should-error (kp/agent-send-hunk) :type 'user-error))
             (kill-buffer)))))))
 
+(ert-deftest kp-agents-send-hunk-sees-unsaved-edits ()
+  (skip-unless (executable-find "git"))
+  (kp-agents-test-with-repo
+    (let ((file (expand-file-name "f.txt" root))
+          sent)
+      (cl-letf (((symbol-function 'kp/agent--send) (lambda (text) (setq sent text))))
+        (with-current-buffer (find-file-noselect file)
+          (unwind-protect
+              (progn
+                (goto-char (point-min))
+                (forward-line 2)
+                (insert "typed, not saved ")
+                (should (buffer-modified-p))
+                (kp/agent-send-hunk)
+                (should (string-match-p "f\\.txt line 3\n```diff\n@@ " sent))
+                (should (string-match-p "\\+typed, not saved line 3\n" sent))
+                (set-buffer-modified-p nil))
+            (kill-buffer)))))))
+
 (ert-deftest kp-agents-send-hunk-in-magit ()
   (skip-unless (and (executable-find "git") (require 'magit nil t)))
   (kp-agents-test-with-repo
