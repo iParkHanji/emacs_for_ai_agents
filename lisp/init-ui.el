@@ -32,7 +32,7 @@
           (3 . (variable-pitch 1.3))
           (4 . (variable-pitch 1.2))
           (t . (variable-pitch 1.1)))
-        hanji-themes-to-toggle '(hanji-dark hanji-light)))
+        hanji-themes-to-toggle '(hanji-light hanji-dark)))
 
 ;; Built-in padding (replaces spacious-padding package)
 (setq-default left-fringe-width 20
@@ -41,8 +41,8 @@
                                 (right-divider-width . 1)))
 
 (defun kp/setup-theme ()
-  "Load theme."
-  (load-theme 'hanji-dark :no-confirm))
+  "Load the default theme: Hanji light.  `hanji-themes-toggle' switches to dark."
+  (load-theme 'hanji-light :no-confirm))
 
 ;; macOS NS port limitation (bug#44794, related since 2004):
 ;; menu-bar-mode, default-frame-alist, and early-init.el are all

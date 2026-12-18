@@ -216,7 +216,7 @@ embark, embark-consult, nerd-icons-completion, nerd-icons-corfu
 
 ** ~init-ui.el~ — UI & Theme
 
-Theme: hanji-themes (~hanji-dark~ / ~hanji-light~ toggle) on modus-themes.
+Theme: hanji-themes on modus-themes; ~hanji-light~ is the default and the toggle switches to ~hanji-dark~ (the same default as delta's =hanji-light= feature in git).
 Fonts: Iosevka SS14 (base) + Paperlogy (Korean hangul) + NanumGothicCoding (fixed-pitch Korean).
 Modeline: doom-modeline (deferred to ~after-init-hook~ for faster startup). Git gutters: diff-hl.
 Relative line numbers enabled globally.
