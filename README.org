@@ -101,7 +101,7 @@ terminal frame in the next pane (=ect=) or as a GUI frame. A review loop:
    (=@~/path/to/file lines 10-20=), ~SPC a s~ pastes the lines themselves as a fenced block.
    ~SPC a x~ sends the diagnostics of the buffer (or of the selection) and ~SPC a h~ the git hunk at point.
    Rex, tmux and the clipboard submit nothing: you finish the sentence and press Enter in the
-   agent's prompt. A T3 thread target submits at once.
+   agent's prompt. A T3 thread target asks for a message and submits it.
 4. *Read what it said.* ~SPC a c~ copies the agent pane's screen and scrollback into
    =*agent monitor*=, where you can search it and open the files it names; ~SPC a m~ keeps it
    up to date while the window is visible.
@@ -134,7 +134,8 @@ terminal frame in the next pane (=ect=) or as a GUI frame. A review loop:
 The picker lists the panes of every Rex session and every tmux session, and this project's T3 Code
 threads, this one first and marked with =●=. Emacs usually runs in the terminal drawer of the
 thread whose agent made the change, so that thread is a target too. A T3 thread is the one
-target that submits: the text becomes the thread's next turn, and a busy thread queues it.
+target that submits: Emacs first asks for a one-line message (empty cancels), then the message and
+the text become the thread's next turn, and a busy thread queues it.
 With nothing to choose from, text goes to the clipboard and Emacs asks again next time. Paths are full, with =~= for home (=@~/project/src/main.py=), because the agent
 resolves them from its own working directory. Multi-line text goes as a bracketed paste, so the
 agent does not submit at the first newline. A daemon has no terminal environment of its own, so

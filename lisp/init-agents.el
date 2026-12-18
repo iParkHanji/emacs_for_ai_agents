@@ -233,9 +233,16 @@ When ITEMS is nil, offer every pane."
                 t)
                ('t3
                 ;; Unlike the panes, this submits: the thread takes it as its next turn.
-                (when (kp/agent--run "t3" text nil "thread" "send" id "-")
-                  (message "Sent to %s" (plist-get target :label))
-                  t))
+                ;; The text is a fragment such as a file reference, so ask for the
+                ;; instruction that goes with it; an empty note cancels.
+                (let ((note (string-trim (read-string
+                                          (format "Message to %s: " (plist-get target :label))))))
+                  (if (string-empty-p note)
+                      (progn (message "Not sent: no message") t)
+                    (when (kp/agent--run "t3" (concat note "\n\n" text) nil
+                                         "thread" "send" id "-")
+                      (message "Sent to %s" (plist-get target :label))
+                      t))))
                ('rex
                 ;; Bracketed paste, so the agent takes newlines as text and does not submit.
                 (kp/agent--run "rex" (if (string-search "\n" text)
