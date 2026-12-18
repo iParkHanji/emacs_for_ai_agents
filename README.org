@@ -23,7 +23,7 @@ control without framework abstractions.
 | Emacs    | 29.1 or later (tested on 31.1)                                                                       |
 | OS       | macOS (Apple Silicon); should work on Linux                                                          |
 | Terminal | any; pane navigation knows tmux and Rex                                                              |
-| Agents   | ~SPC a~: send code, diagnostics and git hunks to an agent (T3 Code, Rex or tmux), read its screen back |
+| Agents   | ~SPC a~: send code, diagnostics and git hunks to an agent (a T3 Code thread, Rex or tmux), read its screen back |
 
 The keys match the companion [[https://github.com/iParkHanji/neovim_for_ai_agents][Neovim configuration]] where the two overlap:
 ~SPC a~ for agents, ~C-h/j/k/l~ for panes, ~SPC g~ for Git.
@@ -100,7 +100,8 @@ terminal frame in the next pane (=ect=) or as a GUI frame. A review loop:
 3. *Answer the agent.* Select the lines you mean (~V~) and send them: ~SPC a r~ pastes a reference
    (=@~/path/to/file lines 10-20=), ~SPC a s~ pastes the lines themselves as a fenced block.
    ~SPC a x~ sends the diagnostics of the buffer (or of the selection) and ~SPC a h~ the git hunk at point.
-   Nothing is submitted: you finish the sentence and press Enter in the agent's prompt.
+   Rex, tmux and the clipboard submit nothing: you finish the sentence and press Enter in the
+   agent's prompt. A T3 thread target submits at once.
 4. *Read what it said.* ~SPC a c~ copies the agent pane's screen and scrollback into
    =*agent monitor*=, where you can search it and open the files it names; ~SPC a m~ keeps it
    up to date while the window is visible.
@@ -115,11 +116,12 @@ terminal frame in the next pane (=ect=) or as a GUI frame. A review loop:
 |-----------+---------------------------------------------------+--------------------------------------------|
 | Rex pane  | Emacs runs inside Rex (=$REX_BLOCK=, =rex= installed) | =rex send=, and =rex capture= to read back     |
 | tmux pane | Emacs runs inside tmux (=$TMUX=, =tmux= installed)    | =tmux paste-buffer=, and =capture-pane=        |
-| Clipboard | anywhere else, e.g. T3 Code's terminal drawer     | copied; paste with Cmd+V (OSC 52 over SSH) |
+| T3 thread | Emacs runs in T3 Code (=$T3CODE_THREAD_ID=, =t3= installed) | =t3 thread send=, which *submits* it as the thread's next turn; =t3 thread show= to read back |
+| Clipboard | anywhere else                                     | copied; paste with Cmd+V (OSC 52 over SSH) |
 
 | Key     | Action                                                         |
 |---------+----------------------------------------------------------------|
-| ~SPC a a~ | Choose the target: the clipboard, a Rex pane or a tmux pane    |
+| ~SPC a a~ | Choose the target: the clipboard, a Rex pane, a tmux pane or a T3 thread |
 | ~SPC a r~ | Send =@file=, plus the selected lines when a region is active    |
 | ~SPC a s~ | Send the region as a fenced code block                         |
 | ~SPC a x~ | Send Flymake diagnostics: the buffer's, or those in the region |
@@ -129,13 +131,15 @@ terminal frame in the next pane (=ect=) or as a GUI frame. A review loop:
 | ~SPC a c~ | Show the agent pane's screen and scrollback                    |
 | ~SPC a m~ | Toggle live tailing of that buffer                             |
 
-The picker lists the panes of every Rex session and every tmux session, this session first and
-marked with =●=. With no pane to choose from, text goes to the clipboard and Emacs asks again
-next time. Paths are full, with =~= for home (=@~/project/src/main.py=), because the agent
+The picker lists the panes of every Rex session and every tmux session, and this project's T3 Code
+threads, this one first and marked with =●=. Emacs usually runs in the terminal drawer of the
+thread whose agent made the change, so that thread is a target too. A T3 thread is the one
+target that submits: the text becomes the thread's next turn, and a busy thread queues it.
+With nothing to choose from, text goes to the clipboard and Emacs asks again next time. Paths are full, with =~= for home (=@~/project/src/main.py=), because the agent
 resolves them from its own working directory. Multi-line text goes as a bracketed paste, so the
 agent does not submit at the first newline. A daemon has no terminal environment of its own, so
-~rex~ and ~tmux~ run with the client frame's environment. =SPC a c= and =SPC a m= need a Rex or
-tmux pane; the clipboard cannot be read back.
+~rex~ and ~tmux~ run with the client frame's environment. =SPC a c= and =SPC a m= need a Rex pane,
+tmux pane or T3 thread; the clipboard cannot be read back.
 
 Tests: =tests/test-kp-agents.el= (the tmux tests use a private tmux server).
 
@@ -245,7 +249,7 @@ Pure config — no packages.
 
 ** ~init-agents.el~ — Agent Bridge
 
-Sends code, diagnostics and git hunks from Emacs to an agent in T3 Code, Rex or tmux and reads
+Sends code, diagnostics and git hunks from Emacs to an agent in a T3 Code thread, Rex or tmux and reads
 the agent's screen back. See the section "Agent bridge (T3 Code, Rex, tmux)" above. Pure config — no packages.
 
 
@@ -266,7 +270,7 @@ the agent's screen back. See the section "Agent bridge (T3 Code, Rex, tmux)" abo
 
 | Key     | Action                                         |
 |---------+------------------------------------------------|
-| ~SPC a a~ | Choose target (clipboard, Rex pane, tmux pane) |
+| ~SPC a a~ | Choose target (clipboard, Rex pane, tmux pane, T3 thread) |
 | ~SPC a r~ | Send reference (=@file=, lines)                  |
 | ~SPC a s~ | Send region as a fenced block                  |
 | ~SPC a x~ | Send Flymake diagnostics (buffer or region)    |

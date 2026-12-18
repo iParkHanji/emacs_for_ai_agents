@@ -87,9 +87,10 @@ Return the output, or nil on failure; unless QUIET, report the error."
 ;;;; Finding and choosing the target
 
 (defun kp/agent--auto-kind ()
-  "The kind of target to use when none has been chosen: rex, tmux or clipboard."
+  "The kind of target to use when none has been chosen: rex, tmux, t3 or clipboard."
   (cond ((and (kp/agent--getenv "REX_BLOCK") (executable-find "rex")) 'rex)
         ((and (kp/agent--getenv "TMUX") (executable-find "tmux")) 'tmux)
+        ((and (kp/agent--getenv "T3CODE_THREAD_ID") (executable-find "t3")) 't3)
         (t 'clipboard)))
 
 (defun kp/agent--rex-panes ()
@@ -141,12 +142,38 @@ Return the output, or nil on failure; unless QUIET, report the error."
               (if (plist-get item :here) (push item first) (push item rest))))))
       (append (nreverse first) (nreverse rest)))))
 
+(defun kp/agent--t3-threads ()
+  "The T3 Code threads of this project, this one first, as plists.
+Emacs usually runs in the terminal drawer of the thread whose agent made the
+change, so that thread is a target too.  Sending to one submits the text as its
+next turn; a busy thread queues it."
+  (when (executable-find "t3")
+    (let* ((self (kp/agent--getenv "T3CODE_THREAD_ID"))
+           (root (expand-file-name
+                  (or (when-let* ((pr (project-current))) (project-root pr))
+                      default-directory)))
+           (threads (kp/agent--json "t3" "thread" "list" "--json" "--project" root))
+           items)
+      (dolist (th threads)
+        (let ((id (alist-get 'threadId th)))
+          (push (list :kind 't3 :id id :here (equal id self)
+                      :label (format "T3 %s" (truncate-string-to-width
+                                              (or (alist-get 'title th) "") 34))
+                      :last (format "%s %s" (or (alist-get 'status th) "")
+                                    (or (alist-get 'model th) "")))
+                items)))
+      (setq items (nreverse items))
+      (seq-take (append (seq-filter (lambda (i) (plist-get i :here)) items)
+                        (seq-remove (lambda (i) (plist-get i :here)) items))
+                15))))
+
 (defun kp/agent--panes (&optional kind)
-  "Panes of KIND (rex or tmux), or of both when KIND is nil."
+  "Panes of KIND (rex, tmux or t3), or of all three when KIND is nil."
   (pcase kind
     ('rex (kp/agent--rex-panes))
     ('tmux (kp/agent--tmux-panes))
-    (_ (append (kp/agent--rex-panes) (kp/agent--tmux-panes)))))
+    ('t3 (kp/agent--t3-threads))
+    (_ (append (kp/agent--rex-panes) (kp/agent--tmux-panes) (kp/agent--t3-threads)))))
 
 (defun kp/agent--label (item)
   "The picker line for ITEM."
@@ -178,7 +205,7 @@ When ITEMS is nil, offer every pane."
                                 :label (plist-get picked :label)))))
 
 (defun kp/agent-pick ()
-  "Choose the agent target: the clipboard, a Rex pane or a tmux pane."
+  "Choose the agent target: the clipboard, a Rex pane, a tmux pane or a T3 Code thread."
   (interactive)
   (message "Agent target: %s" (plist-get (kp/agent--pick) :label)))
 
@@ -204,6 +231,11 @@ When ITEMS is nil, offer every pane."
                          (truncate-string-to-width
                           (or (car (split-string (string-trim text) "\n")) "") 60))
                 t)
+               ('t3
+                ;; Unlike the panes, this submits: the thread takes it as its next turn.
+                (when (kp/agent--run "t3" text nil "thread" "send" id "-")
+                  (message "Sent to %s" (plist-get target :label))
+                  t))
                ('rex
                 ;; Bracketed paste, so the agent takes newlines as text and does not submit.
                 (kp/agent--run "rex" (if (string-search "\n" text)
@@ -333,9 +365,10 @@ A region that ends at the start of a line ends on the line before."
 (defun kp/agent--capture-command (target)
   "The command, as a list, that prints TARGET's screen and scrollback."
   (let ((id (plist-get target :id)))
-    (if (eq (plist-get target :kind) 'rex)
-        (list "rex" "capture" "-s" id "-b" id "--trim")
-      (list "tmux" "capture-pane" "-p" "-J" "-S" "-2000" "-t" id))))
+    (pcase (plist-get target :kind)
+      ('rex (list "rex" "capture" "-s" id "-b" id "--trim"))
+      ('t3 (list "t3" "thread" "show" id "--messages" "8"))
+      (_ (list "tmux" "capture-pane" "-p" "-J" "-S" "-2000" "-t" id)))))
 
 (defun kp/agent--capture (target)
   "TARGET's screen and scrollback, or nil."
@@ -343,10 +376,10 @@ A region that ends at the start of a line ends on the line before."
     (apply #'kp/agent--run (car cmd) nil nil (cdr cmd))))
 
 (defun kp/agent--pane-target ()
-  "The chosen Rex or tmux pane; refuse the clipboard, which cannot be read back."
+  "The chosen Rex or tmux pane or T3 thread; refuse the clipboard, which cannot be read back."
   (let ((target (kp/agent--target)))
     (when (eq (plist-get target :kind) 'clipboard)
-      (user-error "Capture needs a Rex or tmux pane: choose one with SPC a a"))
+      (user-error "Capture needs a Rex pane, tmux pane or T3 thread: choose one with SPC a a"))
     target))
 
 (defun kp/agent--monitor-buffer ()
