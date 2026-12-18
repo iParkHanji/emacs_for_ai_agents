@@ -126,6 +126,26 @@
                 (should-error (kp/agent-send-hunk) :type 'user-error))
             (kill-buffer)))))))
 
+(ert-deftest kp-agents-send-hunk-in-magit ()
+  (skip-unless (and (executable-find "git") (require 'magit nil t)))
+  (kp-agents-test-with-repo
+    (let ((file (expand-file-name "f.txt" root))
+          (magit-save-repository-buffers nil)
+          sent)
+      (with-temp-file file
+        (dotimes (i 10) (insert (if (= i 4) "line five CHANGED\n" (format "line %d\n" (1+ i))))))
+      (cl-letf (((symbol-function 'kp/agent--send) (lambda (text) (setq sent text))))
+        (let ((buf (progn (magit-diff-unstaged) (current-buffer))))
+          (unwind-protect
+              (progn
+                (goto-char (point-min))
+                (re-search-forward "^\\+line five CHANGED")
+                (kp/agent-send-hunk)
+                (should (string-match-p "\\`@.*f\\.txt lines 2-8\n```diff\n@@ " sent))
+                (should (string-match-p "\\+line five CHANGED\n" sent))
+                (should (string-match-p "\n```\n\\'" sent)))
+            (kill-buffer buf)))))))
+
 (ert-deftest kp-agents-changed-files-handles-renames-and-untracked ()
   (skip-unless (executable-find "git"))
   (kp-agents-test-with-repo

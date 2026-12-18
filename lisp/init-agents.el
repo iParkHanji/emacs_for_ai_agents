@@ -23,7 +23,12 @@
 (require 'seq)
 (require 'subr-x)
 
+(eval-when-compile (require 'magit-section nil t))
 (declare-function flymake-diagnostics "flymake")
+(declare-function magit-current-section "magit-section")
+(declare-function magit-section-match "magit-section")
+(declare-function magit-section-parent-value "magit-section")
+(declare-function magit-toplevel "magit-git")
 (declare-function flymake-diagnostic-beg "flymake")
 (declare-function flymake-diagnostic-type "flymake")
 (declare-function flymake-diagnostic-text "flymake")
@@ -540,10 +545,39 @@ Point follows the end when it was there, or when the window is not selected."
       (kp/agent--send
        (concat (kp/agent-format-diagnostics file (kp/agent--diagnostic-plists diags)) "\n")))))
 
+(defun kp/agent--magit-hunk ()
+  "The Magit hunk at point as (FILE FIRST LAST TEXT), or nil.
+FILE is the full path with ~ for home; FIRST and LAST are the lines the
+hunk covers after the change; TEXT is the hunk as Magit shows it."
+  (when (and (derived-mode-p 'magit-mode) (fboundp 'magit-section-match))
+    (let ((section (magit-current-section)))
+      (when (and section (magit-section-match 'hunk section))
+        (let* ((file (magit-section-parent-value section))
+               (to (slot-value section 'to-range))
+               (first (max (or (car to) 1) 1))
+               (last (+ first (max (or (cadr to) 1) 1) -1)))
+          (when (stringp file)
+            (list (abbreviate-file-name (expand-file-name file (magit-toplevel)))
+                  first last
+                  (string-trim-right
+                   (buffer-substring-no-properties (oref section start)
+                                                   (oref section end))
+                   "\n+"))))))))
+
 (defun kp/agent-send-hunk ()
   "Send the git hunk at point to the agent.
-The hunk is read from the saved file, so unsaved edits are not in it."
+In a Magit buffer it is the hunk Magit shows, staged, unstaged or from a
+commit.  Elsewhere it is read from the saved file, so unsaved edits are not
+in it."
   (interactive)
+  (if-let* ((m (kp/agent--magit-hunk)))
+      (kp/agent--send
+       (format "@%s %s\n```diff\n%s\n```\n" (nth 0 m)
+               (kp/agent--range-label (nth 1 m) (nth 2 m)) (nth 3 m)))
+    (kp/agent--send-file-hunk)))
+
+(defun kp/agent--send-file-hunk ()
+  "Send the git hunk at point of this file buffer to the agent."
   (let* ((file (kp/agent--file-name))
          (path buffer-file-name)
          (row (line-number-at-pos))

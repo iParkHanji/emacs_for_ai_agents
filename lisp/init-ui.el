@@ -147,10 +147,30 @@
 (add-hook 'prog-mode-hook #'kp/add-todo-keywords)
 
 ;; --- Diff-hl (vc gutter) ---
+(defun kp/diff-hl-setup ()
+  "Show git changes in this file buffer: fringe in a GUI frame, margin in a terminal.
+A terminal has no fringe, so without the margin the signs would not show."
+  (turn-on-diff-hl-mode)
+  (when (and (bound-and-true-p diff-hl-mode) (not (display-graphic-p)))
+    (diff-hl-margin-local-mode 1)))
+
 (use-package diff-hl
   :defer t
-  :hook ((prog-mode . diff-hl-mode)
-         (magit-post-refresh . diff-hl-magit-post-refresh)))
+  :hook ((find-file . kp/diff-hl-setup)
+         (dired-mode . diff-hl-dired-mode)
+         (magit-pre-refresh . diff-hl-magit-pre-refresh)
+         (magit-post-refresh . diff-hl-magit-post-refresh)
+         (diff-hl-mode . evil-normalize-keymaps))
+  :config
+  (require 'diff-hl-margin)
+  (diff-hl-flydiff-mode 1)              ; signs follow unsaved edits, not only saves
+  ;; Same keys as Neovim's gitsigns; only in buffers that show signs.
+  (with-eval-after-load 'evil
+    (evil-define-key 'normal diff-hl-mode-map
+      (kbd "]g") #'diff-hl-next-hunk
+      (kbd "[g") #'diff-hl-previous-hunk
+      (kbd "gh") #'diff-hl-show-hunk
+      (kbd "gs") #'diff-hl-stage-current-hunk)))
 
 ;; --- Pulse on navigation (built-in pulse.el) ---
 (defun kp/pulse-line (&rest _)

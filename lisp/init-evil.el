@@ -88,6 +88,8 @@
     "gg" '(magit-status :wk "status")
     "gl" '(magit-log-current :wk "log")
     "gb" '(magit-blame :wk "blame")
+    "gs" '(diff-hl-stage-current-hunk :wk "stage hunk")
+    "gx" '(diff-hl-revert-hunk :wk "revert hunk")
 
     ;; Help
     "h" '(:ignore t :wk "help")

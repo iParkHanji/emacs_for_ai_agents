@@ -92,14 +92,17 @@ The agent runs in a terminal pane and edits files; Emacs is open beside it, eith
 terminal frame in the next pane (=ect=) or as a GUI frame. A review loop:
 
 1. *See the change.* ~SPC g g~ opens Magit status: stage, unstage or discard hunk by hunk.
-   ~diff-hl~ marks changed lines in the fringe, and buffers of files the agent rewrote revert
+   ~diff-hl~ marks changed lines in every file buffer (the fringe in a GUI frame, the left margin in
+   a terminal), follows unsaved edits, and walks them with ~]g~ / ~[g~ (~gh~ previews a hunk, ~gs~
+   stages it, ~SPC g x~ reverts it). Buffers of files the agent rewrote revert
    on their own (~global-auto-revert-mode~). ~SPC a d~ lists the files git status shows as
    changed; ~SPC a w~ switches to another git worktree.
 2. *Check it.* ~SPC x x~ lists diagnostics from the language servers; ~SPC c a~ offers code
    actions. Builds and tests stay in the terminal.
 3. *Answer the agent.* Select the lines you mean (~V~) and send them: ~SPC a r~ pastes a reference
    (=@~/path/to/file lines 10-20=), ~SPC a s~ pastes the lines themselves as a fenced block.
-   ~SPC a x~ sends the diagnostics of the buffer (or of the selection) and ~SPC a h~ the git hunk at point.
+   ~SPC a x~ sends the diagnostics of the buffer (or of the selection) and ~SPC a h~ the git hunk at
+   point, in a file buffer or in a Magit status, diff or commit buffer.
    Rex, tmux and the clipboard submit nothing: you finish the sentence and press Enter in the
    agent's prompt. A T3 thread target asks for a message and submits it.
 4. *Read what it said.* ~SPC a c~ copies the agent pane's screen and scrollback into
@@ -107,6 +110,20 @@ terminal frame in the next pane (=ect=) or as a GUI frame. A review loop:
    up to date while the window is visible.
 5. *Write it down.* Notes and decisions go in Org (denote, ~SPC n~), which also exports
    reports through LaTeX.
+
+** Example: send one hunk back with a note
+
+The agent has rewritten a function and you dislike one change.
+
+1. Open ~SPC g g~, move to the hunk in the unstaged changes (or open the file and stand on the changed
+   lines).
+2. Press ~SPC a h~. With a T3 thread as the target, Emacs asks =Message to <thread>:=; type
+   =this drops the null check, please restore it=.
+3. The thread receives your sentence followed by the hunk as a fenced =diff= with its file path and
+   line range, and answers as its next turn. ~SPC a c~ reads the reply back without leaving Emacs.
+
+With Rex, tmux or the clipboard the hunk is only pasted: you write the sentence in the agent's prompt
+and press Enter yourself.
 
 ** Agent bridge (T3 Code, Rex, tmux)
 
@@ -125,7 +142,7 @@ terminal frame in the next pane (=ect=) or as a GUI frame. A review loop:
 | ~SPC a r~ | Send =@file=, plus the selected lines when a region is active    |
 | ~SPC a s~ | Send the region as a fenced code block                         |
 | ~SPC a x~ | Send Flymake diagnostics: the buffer's, or those in the region |
-| ~SPC a h~ | Send the git hunk at point (read from the saved file)          |
+| ~SPC a h~ | Send the git hunk at point: the one Magit shows, or in a file the saved file's |
 | ~SPC a d~ | Pick a changed file (git status) and open it                   |
 | ~SPC a w~ | Switch to another git worktree                                 |
 | ~SPC a c~ | Show the agent pane's screen and scrollback                    |
