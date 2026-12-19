@@ -24,8 +24,9 @@
 (require 'subr-x)
 
 (eval-when-compile
-  (require 'magit-section nil t)
-  (require 'magit-diff nil t))
+  (when (bound-and-true-p byte-compile-current-file)
+    (require 'magit-section nil t)
+    (require 'magit-diff nil t)))
 (declare-function flymake-diagnostics "flymake")
 (declare-function magit-current-section "magit-section")
 (declare-function magit-section-match "magit-section")
@@ -562,8 +563,8 @@ hunk covers after the change; TEXT is the hunk as Magit shows it."
             (list (abbreviate-file-name (expand-file-name file (magit-toplevel)))
                   first last
                   (string-trim-right
-                   (buffer-substring-no-properties (oref section start)
-                                                   (oref section end))
+                   (buffer-substring-no-properties (slot-value section 'start)
+                                                   (slot-value section 'end))
                    "\n+"))))))))
 
 (defun kp/agent-send-hunk ()

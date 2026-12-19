@@ -8,77 +8,80 @@
 
 ** Background
 
-Full daemon (~emacs --daemon~) loads 7 modules with 47 packages, ~370 features.
-Startup measured at *635ms* on M5 Max (ARM64, macOS Tahoe).
+The single Emacs daemon (~org.gnu.emacs.daemon~, Emacs 31.1 on M5 Max ARM64) loads 8 modules under =lisp/= (plus =kp-elfeed.el=) with 63 installed packages.
 
-Module-level profiling revealed:
+Original pre-tuning profiling (7 modules, ~370 features, before =init-agents.el= was added) measured *635 ms* daemon startup:
 
-| Module           | Time (ms) | % of Total |
-|------------------+-----------+------------|
-| init-evil        |       250 |        63% |
-| init-ui          |        68 |        17% |
-| init-tools       |        45 |        11% |
-| init-completion  |        29 |         7% |
-| init-languages   |       0.3 |        <1% |
-| init-org         |       0.8 |        <1% |
-| init-latex-class |       0.2 |        <1% |
-|------------------+-----------+------------|
-| *Module total*   |   *394ms* |            |
-| *Full daemon*    |   *635ms* |            |
+| Module             | Initial (ms) | % of Module Total |
+|--------------------+--------------+-------------------|
+| init-evil          |          250 |               63% |
+| init-ui            |           68 |               17% |
+| init-tools         |           45 |               11% |
+| init-completion    |           29 |                7% |
+| init-languages     |          0.3 |               <1% |
+| init-org           |          0.8 |               <1% |
+| init-latex-classes |          0.2 |               <1% |
+|--------------------+--------------+-------------------|
+| *Module total*     |      *394ms* |                   |
+| *Full daemon*      |      *635ms* |                   |
 
-Framework overhead (minimal-emacs.d bootstrap, pre-early-init): ~241ms.
+Framework overhead (=minimal-emacs.d= bootstrap, =pre-early-init.el=): ~241 ms.
 
-Additional first-use costs:
-- *First org file*: ~200–400ms from ~org-babel-do-load-languages~ eagerly loading 5 babel backends (ob-python, ob-shell, ob-sql, ob-latex, ob-emacs-lisp)
-- *First emacsclient -c*: ~3–5s without warm-up (macOS Cocoa stack + theme + fontset initialization)
+Additional first-use and environment costs:
+- *Shell PATH sync*: ~5 s if using ~exec-path-from-shell~; replaced by reading =~/.config/emacs/path-cache= written by shell rc
+- *First org file*: ~200–400 ms from ~org-babel-do-load-languages~ eagerly loading 5 babel backends (=ob-python=, =ob-shell=, =ob-sql=, =ob-latex=, =ob-emacs-lisp=)
+- *First =emacsclient -c=*: ~3–5 s without warm-up (macOS Cocoa stack + theme + fontset initialization)
+- *Uncompiled =eval-when-compile= regression (2026-12-19)*: adding =(eval-when-compile (require 'magit-section) (require 'magit-diff))= to =init-agents.el= silently executed at interpreted load time (since =lisp/= is not byte-compiled), adding *~190 ms* and 40 features to every startup until guarded
 
 ** Goal
 
-Reduce daemon startup time while preserving zero-latency first interaction.
+Keep daemon startup under ~600 ms while preserving zero-latency first interaction and zero regressions across all 8 modules.
 
 ** Non-Goals
 
-- Replacing Evil (200ms irreducible cost — it's the core input system)
-- Reducing the denote daemon (already minimal at 306 features, <1s)
-- Runtime latency optimization (GC threshold at 32MB is adequate)
+- Replacing Evil (~140–200 ms irreducible cost — it is the core input system)
+- Splitting into multiple daemons (consolidated onto a single =org.gnu.emacs.daemon=)
+- Runtime latency optimization (GC threshold at 32 MB is adequate)
 
 * Requirements
 
 ** Functional Requirements
 
-| ID | Requirement                                     | Priority |
-|----+-------------------------------------------------+----------|
-| F1 | All modes functional after daemon start          | Must     |
-| F2 | Babel blocks execute on first C-c C-c            | Must     |
-| F3 | No visible modeline/theme flash on first frame   | Must     |
-| F4 | envrc loads before first eglot connection         | Must     |
+| ID | Requirement                                    | Priority |
+|----+------------------------------------------------+----------|
+| F1 | All modes functional after daemon start        | Must     |
+| F2 | Babel blocks execute on first =C-c C-c=        | Must     |
+| F3 | No visible modeline/theme flash on first frame | Must     |
+| F4 | =envrc= loads before first =eglot= connection  | Must     |
+| F5 | All =./tests/check.sh= checks pass (43 ERT)    | Must     |
 
 ** Non-Functional Requirements
 
-| ID  | Requirement         | Target  | Rationale                    |
-|-----+---------------------+---------+------------------------------|
-| NF1 | Daemon init time    | <600ms  | Perceptible threshold        |
-| NF2 | First frame latency | <200ms  | emacsclient -c responsiveness |
-| NF3 | First org open      | <300ms  | Common first action          |
+| ID  | Requirement           | Target | Rationale                       |
+|-----+-----------------------+--------+---------------------------------|
+| NF1 | Daemon init time      | <600ms | Perceptible threshold           |
+| NF2 | First frame latency   | <200ms | =emacsclient -c= responsiveness |
+| NF3 | First org file open   | <300ms | Common first action             |
 
 ** Success Criteria
 
-- Daemon init <600ms (3-run average)
-- All features verified: evil, evil-collection, general, which-key, vertico, corfu, doom-modeline, envrc, treesit-auto
-- Babel lazy loading: ob-shell loads on first block execution, ob-python stays unloaded until used
-- No regressions in interactive editing (Evil bindings, SPC leader, LSP)
+- Full startup (~early-init~ + ~init~ + ~after-init-hook~) at or below ~600 ms (3-run warm average)
+- All features verified: =evil=, =evil-collection=, =general=, =which-key=, =vertico=, =corfu=, =doom-modeline=, =envrc=, =treesit-auto=, =init-agents=
+- Magit stays deferred until first =SPC g …= or Magit buffer open
+- Babel lazy loading: =ob-shell= loads on first block execution, =ob-python= stays unloaded until used
+- =./tests/check.sh= passes (batch startup, strict byte-compile check, all 4 ERT suites)
 
 * Analysis
 
 ** Granular init-evil Breakdown
 
-| Component             | Time (ms) | Notes                              |
-|-----------------------+-----------+------------------------------------|
-| evil + evil-mode      |       200 | Package load + mode activation     |
-| evil-collection-init  |        52 | eval-after-load for 80+ modes      |
-| general + which-key   |        23 | SPC keymap creation (60+ bindings) |
+| Component            | Time (ms) | Notes                              |
+|----------------------+-----------+------------------------------------|
+| evil + evil-mode     |      ~140 | Package load + mode activation     |
+| evil-collection-init |       ~50 | =eval-after-load= for 80+ modes    |
+| general + which-key  |       ~20 | =SPC= keymap creation (60+ bindings) |
 
-Evil itself (200ms) is irreducible — the package is large (evil-vars, evil-states, evil-core, evil-repeat, evil-macros, evil-types, evil-ex, evil-search, evil-commands, evil-maps, evil-integration) and all of it is needed for ~evil-mode 1~.
+Evil itself is irreducible — the package loads ~evil-vars~, ~evil-states~, ~evil-core~, ~evil-repeat~, ~evil-macros~, ~evil-types~, ~evil-ex~, ~evil-search~, ~evil-commands~, ~evil-maps~, and ~evil-integration~ to enable ~evil-mode 1~.
 
 ** Approaches Investigated
 
@@ -86,94 +89,98 @@ Evil itself (200ms) is irreducible — the package is large (evil-vars, evil-sta
 
 Hypothesis: Limiting ~evil-collection-init~ to ~40 commonly used modes (vs default 80+) would reduce setup time.
 
-Result: *Slower* (95ms vs 52ms). The explicit list adds argument validation and per-entry hash-table lookups. The default path uses a pre-built iteration over ~evil-collection-mode-list~ which is more efficient. Most unused modes just register an ~eval-after-load~ hook (~near-zero cost~).
+Result: *Slower* (95 ms vs 52 ms). The explicit list adds argument validation and per-entry hash-table lookups. The default path uses a pre-built iteration over ~evil-collection-mode-list~ which is more efficient. Most unused modes just register an ~eval-after-load~ hook (near-zero cost).
 
 *Verdict: Rejected.*
 
-*** B: Byte-compile lisp/ modules
+*** B: Byte-compile lisp/ modules on disk
 
-Hypothesis: Byte-compiled ~.elc~ files would reduce load time by eliminating parse + macro-expansion overhead.
+Hypothesis: Persisting byte-compiled ~.elc~ files under =lisp/= would reduce load time by eliminating parse + macro-expansion overhead.
 
-Result: *~50ms savings* (614ms → 542ms average). But stale ~.elc~ files cause breakage because ~general-create-definer~ creates macros at runtime that the byte-compiler captures. When ~.elc~ is loaded in a fresh Emacs where ~general~ hasn't been required yet, ~kp/leader-def~ is undefined → ~Invalid function~ error.
+Result: *~50 ms savings* (614 ms → 542 ms average). However, stale ~.elc~ files break because ~general-create-definer~ creates macros at runtime that the byte-compiler captures. When ~.elc~ is loaded in a fresh Emacs where ~general~ hasn't been required yet, ~kp/leader-def~ is undefined → ~Invalid function~ error.
 
-Auto-recompilation via ~kill-emacs-hook~ doesn't reliably solve the macro ordering issue. The ~.elc~ depends on compilation-time state that differs from load-time state.
+Note: =./tests/check.sh= still runs strict byte-compilation *into a temporary directory* to catch syntax errors, wrong arity, obsolete APIs, and unused variables without leaving ~.elc~ files on disk.
 
-*Verdict: Rejected — footgun outweighs 50ms savings.*
+*Verdict: Rejected for runtime load — kept as a temp-dir CI/lint check in =tests/check.sh=.*
 
 *** C: Defer doom-modeline to after-init-hook
 
-Hypothesis: ~doom-modeline~ with ~:demand t~ loads nerd-icons and creates modeline segments eagerly.
+Hypothesis: ~doom-modeline~ with ~:demand t~ loads ~nerd-icons~ and builds modeline segments eagerly during =init-ui=.
 
-Result: *55ms savings*. ~after-init-hook~ still runs during ~emacs --daemon~ startup, so all features are active before any user interaction. No modeline flash — daemon frames don't exist until ~emacsclient -c~, at which point doom-modeline is already active.
+Result: *~55 ms savings* during module load. ~after-init-hook~ still finishes during daemon startup before any client connects, so there is no modeline flash on first ~emacsclient -c~.
 
 *Verdict: Applied.*
 
 *** D: Defer treesit-auto to after-init-hook
 
-Same reasoning as doom-modeline.
+Same reasoning as ~doom-modeline~.
 
-Result: *5ms savings*. Treesit grammar hooks are registered at after-init, still before any file open.
+Result: *~5 ms savings*. Tree-sitter grammar hooks register at ~after-init-hook~, before any file visit.
 
 *Verdict: Applied.*
 
 *** E: Lazy babel loading via advice
 
-Hypothesis: ~org-babel-do-load-languages~ eagerly requires 5 ob-* backends when org first loads. Most sessions only use 1–2 languages.
+Hypothesis: ~org-babel-do-load-languages~ eagerly requires 5 ~ob-*~ backends when Org first loads. Most sessions only execute 1–2 languages.
 
-Result: *200–400ms savings on first org file open*. Advice on ~org-babel-execute-src-block~ auto-requires ~ob-LANG~ on first block execution. R gets special handling (~require 'ess-r-mode~ before ~ob-R~). The ~org-babel-load-languages~ variable is still set so Org's language validation passes.
+Result: *200–400 ms savings on first Org file open*. Advice on ~org-babel-execute-src-block~ auto-requires ~ob-LANG~ on first block execution. R loads ~ess-r-mode~ first. ~org-babel-load-languages~ stays populated so Org's language check passes.
 
 *Verdict: Applied.*
 
 *** F: Defer envrc to after-init-hook
 
-Hypothesis: ~envrc-global-mode~ adds hooks that run ~direnv export~ subprocess on every file visit.
+Hypothesis: ~envrc-global-mode~ adds hooks that run ~direnv export~ on file visits.
 
-Result: *Not safe to defer*. In daemon mode, ~after-init-hook~ runs during startup (same as ~:demand t~), so no timing difference. If truly deferred to ~find-file-hook~, eglot would start before direnv sets ~PATH~, ~VIRTUAL_ENV~, etc. → wrong Python/LSP.
+Result: *Not safe to defer*. In daemon mode, ~after-init-hook~ runs during startup (no timing difference). Deferring to ~find-file-hook~ would let ~eglot~ start before direnv sets ~PATH~ and ~VIRTUAL_ENV~ → wrong Python/LSP.
 
 *Verdict: Keep ~:demand t~.*
+
+*** G: Guard =eval-when-compile= in uncompiled modules (2026-12-19)
+
+Hypothesis: Profiling the 8-module config revealed =init-agents.el= taking *192.6 ms* (slower than =init-evil=!) despite declaring zero runtime packages.
+
+Root cause: Because =lisp/= is interpreted rather than byte-compiled (Decision B), =(eval-when-compile (require 'magit-section nil t) (require 'magit-diff nil t))= executed unconditionally at load time, pulling in =magit-section=, =magit-core=, =magit-diff=, =transient=, =shell=, =git-commit=, and =imenu= (+40 features) on every startup.
+
+Fix: Guard compile-only requires with ~(when (bound-and-true-p byte-compile-current-file) ...)~ and use ~(slot-value section 'start)~ / ~(slot-value section 'end)~ instead of the EIEIO ~oref~ macro.
+
+Result: *~191 ms savings* (=init-agents=: 192.6 ms → 1.1 ms; features loaded at startup: 387 → 347; total startup: 816 ms → 604 ms warm average). Byte-compilation in =./tests/check.sh= still loads =magit-diff= cleanly with zero warnings.
+
+*Verdict: Applied.*
+
+*** H: Cached PATH, NS frame warm-up, and idempotent fontsets
+
+- *PATH cache (=init-ui.el=)*: shell rc writes =~/.config/emacs/path-cache=; daemon reads it in <1 ms instead of spawning a login shell (~5 s saved).
+- *macOS NS warm-up (=init-ui.el=)*: 3 s after daemon start, creates and deletes a hidden NS frame so Cocoa + Hanji theme + fontsets initialize in the background (first ~emacsclient -c~ drops from ~3–5 s to <200 ms).
+- *Consolidated fontsets (=init-ui.el=)*: removed duplicate ~kp/setup-fontset~ from =pre-early-init.el= and guarded ~create-fontset-from-fontset-spec~ with ~fontset-exist-p~ so subsequent frames skip fontset recreation.
+
+*Verdict: Applied.*
 
 * Applied Changes
 
 ** init-ui.el — doom-modeline deferral
 
-#+begin_src diff
--;; --- Modeline ---
--(use-package doom-modeline
--  :demand t
--  :config
-+;; --- Modeline (deferred to after-init to avoid blocking startup) ---
-+(use-package doom-modeline
-+  :hook (after-init . doom-modeline-mode)
-+  :config
+#+begin_src elisp
+(use-package doom-modeline
+  :hook (after-init . doom-modeline-mode)
+  :config ...)
 #+end_src
 
 ** init-tools.el — treesit-auto deferral
 
-#+begin_src diff
--;; --- Treesit-auto (auto-install grammars) ---
--(use-package treesit-auto
--  :demand t
--  :config
--  (setq treesit-auto-install 'prompt)
--  (global-treesit-auto-mode 1))
-+;; --- Treesit-auto (auto-install grammars, deferred to after-init) ---
-+(use-package treesit-auto
-+  :hook (after-init . global-treesit-auto-mode)
-+  :config
-+  (setq treesit-auto-install 'prompt))
+#+begin_src elisp
+(use-package treesit-auto
+  :hook (after-init . global-treesit-auto-mode)
+  :config
+  (setq treesit-auto-install 'prompt))
 #+end_src
 
 ** init-org.el — lazy babel loading
 
-Replaced ~org-babel-do-load-languages~ + separate R advice with unified lazy loader:
-
 #+begin_src elisp
-;; Declare available languages (no eager loading)
 (setq org-babel-load-languages
       '((emacs-lisp . t) (python . t) (shell . t)
         (sql . t) (latex . t) (R . t)))
 
-;; Auto-require ob-LANG on first block execution
 (defun kp/org-babel-ensure-backend (&optional _arg _info _params)
   "Auto-require ob-LANG before executing a source block."
   (when-let* ((info (org-babel-get-src-block-info t))
@@ -189,55 +196,75 @@ Replaced ~org-babel-do-load-languages~ + separate R advice with unified lazy loa
 
 Language alias mapping: ~sh~ / ~bash~ → ~ob-shell~. R loads ~ess-r-mode~ first (ESS dependency).
 
+** init-agents.el — compile-only guard for Magit EIEIO slots
+
+#+begin_src elisp
+(eval-when-compile
+  (when (bound-and-true-p byte-compile-current-file)
+    (require 'magit-section nil t)
+    (require 'magit-diff nil t)))
+#+end_src
+
 * Results
 
-** Daemon Startup (3-run average, M5 Max ARM64)
+** Startup Breakdown (3-run warm average, Emacs 31.1, M5 Max ARM64, 2026-12-19)
 
-| Metric         | Before | After  | Delta  |
-|----------------+--------+--------+--------|
-| init-evil      | 302ms  | 293ms  | -9ms   |
-| init-completion| 33ms   | 32ms   | -1ms   |
-| init-ui        | 68ms   | 13ms   | *-55ms*  |
-| init-tools     | 45ms   | 38ms   | *-7ms*   |
-| Module total   | 391ms  | 341ms  | -50ms  |
-| *Daemon init*  | *635ms*  | *569ms*  | *-66ms (10%)* |
+Measured in batch mode loading ~early-init.el~, ~init.el~ (all 8 modules), and ~after-init-hook~:
+
+| Metric                  | Pre-guard (8 mod) | Current (8 mod) | Delta             |
+|-------------------------+-------------------+-----------------+-------------------|
+| init-evil               | 150.7 ms          | 137.7 ms        | -13.0 ms          |
+| init-completion         | 30.8 ms           | 26.1 ms         | -4.7 ms           |
+| init-ui                 | 11.9 ms           | 10.7 ms         | -1.2 ms           |
+| init-tools              | 56.4 ms           | 51.5 ms         | -4.9 ms           |
+| init-languages          | 0.4 ms            | 0.4 ms          | 0.0 ms            |
+| init-org                | 0.9 ms            | 0.9 ms          | 0.0 ms            |
+| init-latex-classes      | 0.2 ms            | 0.2 ms          | 0.0 ms            |
+| init-agents             | 192.6 ms          | 1.1 ms          | *-191.5 ms (-99%)* |
+|-------------------------+-------------------+-----------------+-------------------|
+| *Module total*          | *443.9 ms*        | *228.6 ms*      | *-215.3 ms*       |
+| *Init (=early+init=)*   | *~675 ms*         | *472.1 ms*      | *-203 ms*         |
+| =after-init-hook=       | 147.9 ms          | 132.2 ms        | -15.7 ms          |
+| *Total (with hooks)*    | *816.5 ms* (warm) | *604.3 ms*      | *-212.2 ms (-26%)* |
+| *Loaded features*       | *387*             | *347*           | *-40 features*    |
+
+Before Approach G, live ~org.gnu.emacs.daemon~ measured *0.68 s* (=emacs-init-time=); after Approach G, live ~org.gnu.emacs.daemon~ restarted in *0.50 s* (=0.4987 s=, 353 features, ~magit-diff~ unloaded, ~init-file-had-error~ = ~nil~).
 
 ** First Org File Open (estimated)
 
-| Metric                | Before     | After    |
-|-----------------------+------------+----------|
-| org-babel-do-load-languages | 200-400ms | 0ms |
-| First block execution | 0ms        | ~30ms (one-time ob-LANG require) |
+| Metric                        | Before    | After                            |
+|-------------------------------+-----------+----------------------------------|
+| ~org-babel-do-load-languages~ | 200-400ms | 0ms                              |
+| First block execution         | 0ms       | ~30ms (one-time ~ob-LANG~ require) |
 
 ** Verification
 
-All features confirmed operational after optimization:
+Run =./tests/check.sh= from =~/.config/emacs= after any performance or config change:
 
-| Feature           | Status |
-|-------------------+--------|
-| evil-mode         | OK     |
-| evil-collection   | OK     |
-| general (SPC)     | OK     |
-| which-key         | OK     |
-| vertico           | OK     |
-| corfu             | OK     |
-| doom-modeline     | OK     |
-| envrc             | OK     |
-| treesit-auto      | OK     |
-| Babel lazy (shell) | OK — ob-shell loaded on demand |
-| Babel lazy (python)| OK — ob-python stays unloaded |
+| Check                                  | Status                          |
+|----------------------------------------+---------------------------------|
+| Batch startup (=init-file-had-error=)  | OK (=nil=)                      |
+| Strict byte-compile (temp dir)         | OK (0 warnings / 0 errors)      |
+| =tests/test-kp-agents.el=              | OK (23/23, incl. Magit hunk)    |
+| =tests/test-kp-elfeed.el=              | OK (12/12)                      |
+| =tests/test-kp-keys.el=                | OK (4/4)                        |
+| =tests/test-kp-ui.el=                  | OK (4/4)                        |
+| Babel lazy (=ob-shell= / =ob-python=)  | OK — loaded on first block only |
 
 * Decision Log
 
-| Decision                             | Rationale                                  |
-|--------------------------------------+--------------------------------------------|
-| Reject evil-collection explicit list | Slower than default (95ms vs 52ms)         |
-| Reject byte-compilation              | Stale .elc + general macros = breakage     |
-| Apply doom-modeline after-init       | 55ms savings, no UX penalty in daemon mode |
-| Apply treesit-auto after-init        | 5ms savings, same reasoning                |
-| Apply lazy babel loading             | 200-400ms savings on first org open        |
-| Keep envrc :demand t                 | Must load before eglot for correct PATH    |
+| Decision                                     | Rationale                                            |
+|----------------------------------------------+------------------------------------------------------|
+| Reject =evil-collection= explicit list       | Slower than default (95 ms vs 52 ms)                 |
+| Reject persistent =.elc= in =lisp/=          | Stale =.elc= + =general= macros = breakage           |
+| Keep byte-compile in =tests/check.sh=        | Catches real bugs in temp dir without runtime =.elc= |
+| Apply =doom-modeline= after-init deferral    | ~55 ms savings, no UX penalty in daemon mode         |
+| Apply =treesit-auto= after-init deferral     | ~5 ms savings, same reasoning                        |
+| Apply lazy babel loading                     | 200–400 ms savings on first Org open                 |
+| Keep =envrc= ~:demand t~                     | Must load before =eglot= for correct ~PATH~          |
+| Guard =eval-when-compile= in =init-agents=   | Avoids eager Magit load (~191 ms, -40 features)      |
+| Use =path-cache= + 3 s NS warm-up frame      | Avoids ~5 s shell spawn and ~3–5 s first GUI frame   |
 
 * References
 
-- [[file:../README.org][Emacs README]] — module reference and keybinding table
+- [[file:../README.org][Emacs README]] — module reference, keybinding tables, and =./tests/check.sh=
