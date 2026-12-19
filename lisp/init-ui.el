@@ -159,12 +159,14 @@ manual `hanji-themes-toggle'."
   (when (display-graphic-p)
     (set-fontset-font "fontset-default" 'hangul (font-spec :family "Paperlogy"))
     (set-fontset-font "fontset-default" 'emoji (font-spec :family "Apple Color Emoji"))
-    (set-fontset-font "fontset-default" 'symbol (font-spec :family "Symbols Nerd Font"))
-    (let ((fp-fontset (create-fontset-from-fontset-spec
-                       "-*-Iosevka Nerd Font Mono-*-*-*-*-18-*-*-*-*-*-fontset-fixedpitch")))
+    (set-fontset-font "fontset-default" 'symbol (font-spec :family "Symbols Nerd Font Mono") nil 'prepend)
+    (let ((fp-fontset (if (fontset-exist-p "fontset-fixedpitch")
+                          "fontset-fixedpitch"
+                        (create-fontset-from-fontset-spec
+                         "-*-Iosevka SS14-*-*-*-*-18-*-*-*-*-*-fontset-fixedpitch"))))
       (set-fontset-font fp-fontset 'hangul (font-spec :family "NanumGothicCoding"))
       (set-fontset-font fp-fontset 'emoji (font-spec :family "Apple Color Emoji"))
-      (set-fontset-font fp-fontset 'symbol (font-spec :family "Symbols Nerd Font"))
+      (set-fontset-font fp-fontset 'symbol (font-spec :family "Symbols Nerd Font Mono") nil 'prepend)
       (set-face-attribute 'fixed-pitch nil :fontset fp-fontset))))
 
 (if (daemonp)

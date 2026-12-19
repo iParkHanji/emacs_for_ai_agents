@@ -611,15 +611,14 @@ Grammars are installed on first use when ~treesit-auto-install~ is set to ~promp
 
 *** Fonts
 
-| Font                   | Usage              | Source                         |
-|------------------------+--------------------+--------------------------------|
-| Iosevka SS14           | Base GUI monospace | github.com/be5invis/Iosevka    |
-| Iosevka Nerd Font Mono | Fixed-pitch face   | nerdfonts.com                  |
-| Paperlogy              | Korean sans-serif  | github.com/pjhnum7/Paperlogy   |
-| NanumGothicCoding      | Korean monospace   | ~port install NanumGothicCoding~ |
-| Noto Serif KR          | Korean serif       | Google Fonts                   |
-| Symbols Nerd Font      | Icons/symbols      | nerdfonts.com                  |
-| Apple Color Emoji      | Emoji              | Built-in (macOS)               |
+| Font                   | Usage                        | Source                           |
+|------------------------+------------------------------+----------------------------------|
+| Iosevka SS14           | Base GUI & fixed-pitch mono  | github.com/be5invis/Iosevka      |
+| Paperlogy              | Korean sans-serif (Regular)  | github.com/pjhnum7/Paperlogy     |
+| NanumGothicCoding      | Korean monospace (tables)    | ~port install NanumGothicCoding~ |
+| Noto Serif KR          | Korean serif (LaTeX)         | Google Fonts                     |
+| Symbols Nerd Font Mono | Icons/symbols                | nerdfonts.com                    |
+| Apple Color Emoji      | Emoji                        | Built-in (macOS)                 |
 
 Fonts are only loaded in GUI frames. Terminal Emacs uses the terminal emulator font.
 
