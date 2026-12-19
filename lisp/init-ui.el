@@ -40,9 +40,97 @@
 (modify-all-frames-parameters '((internal-border-width . 15)
                                 (right-divider-width . 1)))
 
-(defun kp/setup-theme ()
-  "Load the default theme: Hanji light.  `hanji-themes-toggle' switches to dark."
-  (load-theme 'hanji-light :no-confirm))
+(defvar kp/last-system-appearance nil
+  "Last OS appearance (`dark' or `light') applied by `kp/apply-appearance'.")
+
+(defvar kp/appearance-check-process nil
+  "In-flight async process polling macOS appearance.")
+
+(defvar kp/appearance-timer nil
+  "Repeating timer for async macOS appearance polling.")
+
+(defun kp/sync-ns-frame-appearance (&rest _)
+  "Sync macOS GUI frame titlebar appearance with the active Hanji theme."
+  (when (eq system-type 'darwin)
+    (let ((ns-mode (if (eq (car custom-enabled-themes) 'hanji-dark) 'dark 'light)))
+      (setf (alist-get 'ns-appearance default-frame-alist) ns-mode)
+      (dolist (f (frame-list))
+        (when (eq (framep f) 'ns)
+          (set-frame-parameter f 'ns-appearance ns-mode))))))
+
+(defun kp/system-appearance-sync ()
+  "Return `dark' or `light' for the current OS appearance.
+Checks macOS appearance on `darwin'; other OSes default to `light'."
+  (if (eq system-type 'darwin)
+      (cond
+       ((boundp 'ns-system-appearance)
+        (if (eq (symbol-value 'ns-system-appearance) 'dark) 'dark 'light))
+       ((executable-find "defaults")
+        (if (zerop (call-process "defaults" nil nil nil "read" "-g" "AppleInterfaceStyle"))
+            'dark
+          'light))
+       (t 'light))
+    'light))
+
+(defun kp/apply-appearance (appearance &optional force)
+  "Switch between `hanji-dark' and `hanji-light' when APPEARANCE changes.
+With non-nil FORCE (or when no theme is enabled yet), apply even if
+APPEARANCE matches `kp/last-system-appearance'."
+  (let ((mode (if (eq appearance 'dark) 'dark 'light)))
+    (when (or force
+              (null kp/last-system-appearance)
+              (not (eq mode kp/last-system-appearance)))
+      (setq kp/last-system-appearance mode)
+      (let ((target (if (eq mode 'dark) 'hanji-dark 'hanji-light)))
+        (unless (eq (car custom-enabled-themes) target)
+          (mapc #'disable-theme custom-enabled-themes)
+          (load-theme target :no-confirm))
+        (kp/sync-ns-frame-appearance)))))
+
+(defun kp/setup-theme (&optional force)
+  "Sync the Emacs theme with OS appearance (`hanji-dark' or `hanji-light').
+When called interactively or with non-nil FORCE, re-sync even after a
+manual `hanji-themes-toggle'."
+  (interactive "P")
+  (kp/apply-appearance (kp/system-appearance-sync)
+                       (or force (called-interactively-p 'any)
+                           (null custom-enabled-themes))))
+
+(defun kp/sync-theme-async (&rest _)
+  "Check macOS appearance asynchronously and switch theme if it changed."
+  (when (and (eq system-type 'darwin)
+             (not (process-live-p kp/appearance-check-process))
+             (executable-find "defaults"))
+    (setq kp/appearance-check-process
+          (make-process
+           :name "kp-appearance-check"
+           :command '("defaults" "read" "-g" "AppleInterfaceStyle")
+           :noquery t
+           :connection-type 'pipe
+           :sentinel
+           (lambda (proc _event)
+             (when (memq (process-status proc) '(exit signal))
+               (kp/apply-appearance
+                (if (zerop (process-exit-status proc)) 'dark 'light))))))))
+
+(defun kp/sync-theme-on-focus (&rest _)
+  "Sync theme with macOS appearance when an Emacs frame gains focus."
+  (when (catch 'focused
+          (dolist (f (frame-list))
+            (when (frame-focus-state f) (throw 'focused t))))
+    (kp/sync-theme-async)))
+
+(when (eq system-type 'darwin)
+  (with-eval-after-load 'hanji-themes
+    (advice-add 'hanji-themes-toggle :after #'kp/sync-ns-frame-appearance)))
+
+(when (and (eq system-type 'darwin) (not noninteractive))
+  (if (boundp 'ns-system-appearance-change-functions)
+      (add-hook 'ns-system-appearance-change-functions #'kp/apply-appearance)
+    (add-function :after after-focus-change-function #'kp/sync-theme-on-focus)
+    (when (timerp kp/appearance-timer)
+      (cancel-timer kp/appearance-timer))
+    (setq kp/appearance-timer (run-with-timer 15 15 #'kp/sync-theme-async))))
 
 ;; macOS NS port limitation (bug#44794, related since 2004):
 ;; menu-bar-mode, default-frame-alist, and early-init.el are all
@@ -221,7 +309,7 @@ A terminal has no fringe, so without the margin the signs would not show."
 ;; Cocoa stack + theme + fontsets all initialize on first GUI frame.
 ;; server-after-make-frame-hook only fires for emacsclient, so we call
 ;; the setup functions directly on the warm-up frame.
-(when (daemonp)
+(when (and (daemonp) (eq system-type 'darwin))
   (run-with-timer 3 nil
     (lambda ()
       (unless (memq 'ns (mapcar #'framep (frame-list)))

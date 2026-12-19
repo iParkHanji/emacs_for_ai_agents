@@ -81,7 +81,7 @@ emacsclient -s "$S" -e '(list init-file-had-error (emacs-init-time))'
 
 Emacs ignores =COLORTERM=truecolor= and reads color depth only from terminfo, so =ect= selects
 =xterm-direct= (or =tmux-direct= inside tmux) to enable 24-bit TrueColor in modern terminals
-(T3 Code, Ghostty/cmux, WezTerm, tmux).
+(T3 Code, Rex, Ghostty, tmux).
 
 The framework files (~early-init.el~, ~init.el~) should not be modified directly.
 User configuration goes in ~pre-early-init.el~, ~post-init.el~, and ~lisp/*.el~.
@@ -177,10 +177,11 @@ emacs --batch -l early-init.el -l init.el -l tests/test-kp-keys.el -f ert-run-te
 ├── init.el                  # Package setup, use-package (DO NOT EDIT)
 ├── pre-early-init.el        # Frame defaults, UI features, CA bundle (user hook)
 ├── post-init.el             # Module loader
-├── tests/                   # ERT tests: agent bridge, elfeed, key lint
+├── tests/                   # ERT tests: agent bridge, elfeed, key lint, UI theme sync
 │   ├── test-kp-agents.el
 │   ├── test-kp-elfeed.el
-│   └── test-kp-keys.el
+│   ├── test-kp-keys.el
+│   └── test-kp-ui.el
 └── lisp/
     ├── init-evil.el         # Evil + general.el + which-key, pane navigation
     ├── init-completion.el   # Vertico + corfu + consult + embark
@@ -216,7 +217,7 @@ embark, embark-consult, nerd-icons-completion, nerd-icons-corfu
 
 ** ~init-ui.el~ — UI & Theme
 
-Theme: hanji-themes on modus-themes; ~hanji-light~ is the default and the toggle switches to ~hanji-dark~ (the same default as delta's =hanji-light= feature in git).
+Theme: hanji-themes on modus-themes; on macOS, ~kp/setup-theme~ auto-selects ~hanji-dark~ or ~hanji-light~ from the OS appearance (using ~ns-system-appearance-change-functions~ when available, or focus + async ~defaults read~ polling on stock GNU Emacs) and ~hanji-themes-toggle~ still lets you override manually until the OS switches.
 Fonts: Iosevka SS14 (base) + Paperlogy (Korean hangul) + NanumGothicCoding (fixed-pitch Korean).
 Modeline: doom-modeline (deferred to ~after-init-hook~ for faster startup). Git gutters: diff-hl.
 Relative line numbers enabled globally.
