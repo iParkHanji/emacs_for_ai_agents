@@ -96,6 +96,19 @@ so one bad pattern cannot stop new entries from being added."
   "TEXT with runs of whitespace made single spaces and the ends trimmed."
   (string-trim (replace-regexp-in-string "[ \t\n\r\f ]+" " " text)))
 
+(defun kp/elfeed--dom-text (node)
+  "Collect text leaves under DOM NODE separated by spaces, skipping script/style."
+  (if (memq (dom-tag node) '(script style))
+      ""
+    (mapconcat
+     (lambda (elem)
+       (cond
+        ((stringp elem) elem)
+        ((consp elem) (kp/elfeed--dom-text elem))
+        (t "")))
+     (dom-children node)
+     " ")))
+
 (defun kp/elfeed--plain-text (html)
   "The text of HTML, markup removed and entities decoded, whitespace collapsed. nil gives \"\"."
   (if (or (null html) (string-empty-p html))
@@ -105,7 +118,7 @@ so one bad pattern cannot stop new entries from being added."
          (with-temp-buffer
            (insert html)
            (let ((dom (libxml-parse-html-region (point-min) (point-max))))
-             (if dom (dom-texts dom " ") "")))
+             (if dom (kp/elfeed--dom-text dom) "")))
        (xml-substitute-special (replace-regexp-in-string "<[^>]*>" " " html))))))
 
 (defconst kp/elfeed--doi-regexp "10\\.[0-9]\\{4,9\\}/[^ \t\n\"<>?#&]+"

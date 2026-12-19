@@ -120,7 +120,7 @@
         org-latex-reference-command "\\cref{%s}"))
 
 ;; Fancy checkboxes for LaTeX export
-(defun kp/org-export-latex-fancy-item-checkboxes (text backend info)
+(defun kp/org-export-latex-fancy-item-checkboxes (text backend _info)
   (when (org-export-derived-backend-p backend 'latex)
     (replace-regexp-in-string
      "\\\\item\\[{$\\\\\\(\\w+\\)$}\\]"

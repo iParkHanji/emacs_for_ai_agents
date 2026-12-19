@@ -246,7 +246,6 @@ A terminal has no fringe, so without the margin the signs would not show."
   :defer t
   :hook ((find-file . kp/diff-hl-setup)
          (dired-mode . diff-hl-dired-mode)
-         (magit-pre-refresh . diff-hl-magit-pre-refresh)
          (magit-post-refresh . diff-hl-magit-post-refresh)
          (diff-hl-mode . evil-normalize-keymaps))
   :config

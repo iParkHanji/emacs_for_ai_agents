@@ -23,7 +23,9 @@
 (require 'seq)
 (require 'subr-x)
 
-(eval-when-compile (require 'magit-section nil t))
+(eval-when-compile
+  (require 'magit-section nil t)
+  (require 'magit-diff nil t))
 (declare-function flymake-diagnostics "flymake")
 (declare-function magit-current-section "magit-section")
 (declare-function magit-section-match "magit-section")

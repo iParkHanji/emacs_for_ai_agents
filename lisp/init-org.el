@@ -73,7 +73,7 @@
   (setq org-use-speed-commands
         (lambda ()
           (and (looking-at org-outline-regexp)
-               (looking-back "^\**"))))
+               (looking-back "^\\*+" (line-beginning-position)))))
 
   ;; Babel: declare available languages but don't eagerly load backends.
   ;; Each ob-LANG is auto-required on first block execution via advice.
@@ -213,8 +213,8 @@
         denote-file-type 'org
         denote-infer-keywords t
         denote-known-keywords '("document" "dotfiles" "emacs" "macos"
-                                "macports" "microsoft" "reference" "security"
-                                "terminfo" "tmux" "wezterm")
+                                "macports" "microsoft" "reference" "rex"
+                                "security" "terminfo" "tmux")
         denote-prompts '(title keywords))
   :config
   (denote-rename-buffer-mode 1))
@@ -266,8 +266,7 @@
   :defer t
   :after ox-latex
   :config
-  (setq org-latex-listings 'engraved
-        org-latex-engraved-theme 'hanji-light))
+  (setq org-latex-engraved-theme 'hanji-light))
 
 ;; --- Mixed-pitch (built-in face remapping) ---
 ;; Use variable-pitch for prose, keep fixed-pitch for code/tables
@@ -364,7 +363,7 @@
     "zb" #'org-backward-heading-same-level
     "zf" #'org-forward-heading-same-level
     "zn" #'org-next-visible-heading
-    "zp" #'org-prev-visible-heading
+    "zp" #'org-previous-visible-heading
     "zu" #'outline-up-heading
     "zz" #'org-refile))
 

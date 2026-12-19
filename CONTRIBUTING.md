@@ -8,8 +8,8 @@ config is tuned to one person's setup.
 ## Before you open a pull request
 
 - Keep changes small and focused; one topic per pull request.
-- Byte-check what you touched: `emacs --batch --eval '(check-parens)'` on the
-  file, and start Emacs once to confirm it loads without errors.
+- Run `./tests/check.sh` to validate batch startup, byte-compile checks, and
+  all ERT test suites without touching any running daemon.
 - Do not add credentials, hostnames, personal paths or work material.
 - By contributing you agree your work is released under the MIT License in
   `LICENSE`, except changes to `early-init.el` and `init.el`, which stay

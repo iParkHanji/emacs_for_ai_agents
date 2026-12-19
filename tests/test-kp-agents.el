@@ -293,9 +293,15 @@
              (let* ((pane1 (funcall tmux "list-panes" "-t" "one" "-F" "#{pane_id}"))
                     (pane2 (funcall tmux "list-panes" "-t" "two" "-F" "#{pane_id}"))
                     (sock (funcall tmux "display-message" "-p" "#{socket_path}"))
-                    (process-environment (append (list (format "TMUX=%s,1,0" sock)
-                                                       (format "TMUX_PANE=%s" pane1))
-                                                 process-environment)))
+                    (process-environment
+                     (append (list (format "TMUX=%s,1,0" sock)
+                                   (format "TMUX_PANE=%s" pane1))
+                             (seq-remove (lambda (e)
+                                           (or (string-prefix-p "REX_BLOCK=" e)
+                                               (string-prefix-p "T3CODE_THREAD_ID=" e)
+                                               (string-prefix-p "TMUX=" e)
+                                               (string-prefix-p "TMUX_PANE=" e)))
+                                         process-environment))))
                ,@body))
          (funcall tmux "kill-server")))))
 
@@ -320,6 +326,7 @@
 
 (ert-deftest kp-agents-delivery-to-a-gone-pane-forgets-the-target ()
   (kp-agents-test-with-tmux
+    (ignore pane1 pane2)
     (let ((kp/agent-target (list :kind 'tmux :id "%999" :label "gone")))
       (kp/agent--deliver kp/agent-target "hello")
       (should-not kp/agent-target))))

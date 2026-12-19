@@ -177,7 +177,8 @@ emacs --batch -l early-init.el -l init.el -l tests/test-kp-keys.el -f ert-run-te
 ├── init.el                  # Package setup, use-package (DO NOT EDIT)
 ├── pre-early-init.el        # Frame defaults, UI features, CA bundle (user hook)
 ├── post-init.el             # Module loader
-├── tests/                   # ERT tests: agent bridge, elfeed, key lint, UI theme sync
+├── tests/                   # Config linter + ERT tests (agent bridge, elfeed, key lint, UI)
+│   ├── check.sh
 │   ├── test-kp-agents.el
 │   ├── test-kp-elfeed.el
 │   ├── test-kp-keys.el
@@ -213,7 +214,7 @@ Search: consult (ripgrep, fd, line, imenu, outline, agenda).
 Actions: embark (contextual actions on candidates).
 
 *Packages:* vertico, orderless, marginalia, corfu, cape, consult, consult-dir,
-embark, embark-consult, nerd-icons-completion, nerd-icons-corfu
+embark, embark-consult
 
 ** ~init-ui.el~ — UI & Theme
 
@@ -265,7 +266,7 @@ Babel: emacs-lisp, Python, Shell, SQL, LaTeX, R — all lazy-loaded on first blo
 Python blocks use =~/.venvs/ds-export= when that venv exists, else ~python3~ on PATH.
 
 *Packages:* org-modern, citar, citar-embark, org-noter, denote,
-consult-denote, org-download, engrave-faces, mixed-pitch
+consult-denote, org-download, engrave-faces (mixed-pitch uses a built-in face-remapping helper)
 
 ** ~init-latex-classes.el~ — LaTeX Classes
 
@@ -348,13 +349,19 @@ Embark act, formerly ~SPC a~, is ~SPC e a~.
 | ~SPC f s~ | Save      |
 | ~SPC f R~ | Rename    |
 
-** Git (~SPC g~)
+** Git (~SPC g~ & ~diff-hl~)
 
-| Key     | Action |
-|---------+--------|
-| ~SPC g g~ | Status |
-| ~SPC g l~ | Log    |
-| ~SPC g b~ | Blame  |
+| Key     | Action                                |
+|---------+---------------------------------------|
+| ~SPC g g~ | Status                                |
+| ~SPC g l~ | Log                                   |
+| ~SPC g b~ | Blame                                 |
+| ~SPC g s~ | Stage current hunk (~diff-hl~)          |
+| ~SPC g x~ | Revert current hunk (~diff-hl~)         |
+| ~]g~ / ~[g~ | Next / prev git hunk (buffer-local)   |
+| ~gh~ / ~gs~ | Preview / stage git hunk (buffer-local) |
+
+Commenting (normal / visual): ~gc~ / ~gcc~ toggles comments (=kp/evil-comment-toggle=).
 
 ** Help (~SPC h~)
 
@@ -604,14 +611,15 @@ Grammars are installed on first use when ~treesit-auto-install~ is set to ~promp
 
 *** Fonts
 
-| Font                   | Usage             | Source                         |
-|------------------------+-------------------+--------------------------------|
-| Iosevka Nerd Font Mono | Base monospace    | nerdfonts.com                  |
-| Paperlogy              | Korean sans-serif | github.com/pjhnum7/Paperlogy   |
-| NanumGothicCoding      | Korean monospace  | ~port install NanumGothicCoding~ |
-| Noto Serif KR          | Korean serif      | Google Fonts                   |
-| Symbols Nerd Font      | Icons/symbols     | nerdfonts.com                  |
-| Apple Color Emoji      | Emoji             | Built-in (macOS)               |
+| Font                   | Usage              | Source                         |
+|------------------------+--------------------+--------------------------------|
+| Iosevka SS14           | Base GUI monospace | github.com/be5invis/Iosevka    |
+| Iosevka Nerd Font Mono | Fixed-pitch face   | nerdfonts.com                  |
+| Paperlogy              | Korean sans-serif  | github.com/pjhnum7/Paperlogy   |
+| NanumGothicCoding      | Korean monospace   | ~port install NanumGothicCoding~ |
+| Noto Serif KR          | Korean serif       | Google Fonts                   |
+| Symbols Nerd Font      | Icons/symbols      | nerdfonts.com                  |
+| Apple Color Emoji      | Emoji              | Built-in (macOS)               |
 
 Fonts are only loaded in GUI frames. Terminal Emacs uses the terminal emulator font.
 
@@ -634,16 +642,19 @@ Fonts are only loaded in GUI frames. Terminal Emacs uses the terminal emulator f
 
 * Testing
 
-** Batch Startup
+** Config Linter (Batch Startup + Byte-Compile + All ERT Suites)
 
-Load the configuration the way Emacs does: ~early-init.el~ first, then ~init.el~, which loads
-~post-init.el~ and the modules itself.
+Run =./tests/check.sh= from the repository root after any edit (never touches a running daemon):
 
 #+begin_src bash
 cd ~/.config/emacs
-emacs --batch -l early-init.el -l init.el \
-  --eval '(message "init error: %S" init-file-had-error)' 2>&1 | tail -5
+./tests/check.sh
 #+end_src
+
+It runs:
+1. Batch startup (=early-init.el= + =init.el=) asserting =init-file-had-error= is =nil=.
+2. Byte-compile checks across =pre-early-init.el=, =post-init.el=, =lisp/*.el=, and =tests/*.el= (syntax, arity, obsolete APIs, unused lexical variables).
+3. All ERT test suites (=tests/test-kp-agents.el=, =test-kp-elfeed.el=, =test-kp-keys.el=, =test-kp-ui.el=).
 
 ** Verify AUCTeX
 
