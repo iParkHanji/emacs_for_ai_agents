@@ -160,7 +160,7 @@ manual `hanji-themes-toggle'."
     (set-fontset-font "fontset-default" 'hangul (font-spec :family "Paperlogy"))
     (set-fontset-font "fontset-default" 'emoji (font-spec :family "Apple Color Emoji"))
     (set-fontset-font "fontset-default" 'symbol (font-spec :family "Symbols Nerd Font Mono") nil 'prepend)
-    (let ((fp-fontset (if (fontset-exist-p "fontset-fixedpitch")
+    (let ((fp-fontset (if (query-fontset "fontset-fixedpitch")
                           "fontset-fixedpitch"
                         (create-fontset-from-fontset-spec
                          "-*-Iosevka SS14-*-*-*-*-18-*-*-*-*-*-fontset-fixedpitch"))))
@@ -173,20 +173,23 @@ manual `hanji-themes-toggle'."
     (add-hook 'server-after-make-frame-hook #'kp/setup-fontsets)
   (add-hook 'after-init-hook #'kp/setup-fontsets))
 
-;; --- Modeline (deferred to after-init to avoid blocking startup) ---
-(use-package doom-modeline
-  :hook (after-init . doom-modeline-mode)
-  :config
-  (setq doom-modeline-icon t
-        doom-modeline-major-mode-icon t
-        doom-modeline-major-mode-color-icon t
-        doom-modeline-enable-word-count t
-        doom-modeline-buffer-encoding t
-        doom-modeline-modal-modern-icon t
-        doom-modeline-height 27
-        doom-modeline-bar-width 3))
+;; --- Icons & Native Modeline (Prot-inspired, zero external deps) ---
+(require 'kp-icons)
+(require 'kp-modeline)
 
-;; --- Editor defaults ---
+(defun kp/sync-ui-theme-faces (&rest _)
+  "Keep `kp-icons' and `kp-modeline' synced with the active Hanji/Modus theme."
+  (kp-icons-apply-theme-faces)
+  (kp-modeline-apply-theme-faces))
+
+(add-hook 'enable-theme-functions #'kp/sync-ui-theme-faces)
+(kp-icons-dired-mode 1)
+(kp-icons-xref-mode 1)
+(kp-icons-tab-bar-mode 1)
+(kp-modeline-mode 1)
+(kp/sync-ui-theme-faces)
+
+;; --- Editor defaults & Emacs 30/31 essentials ---
 (setq display-line-numbers-type 'relative
       make-backup-files nil
       confirm-kill-emacs nil)
@@ -197,6 +200,7 @@ manual `hanji-themes-toggle'."
               tab-width 2)
 
 (setq bookmark-save-flag 1
+      bookmark-fringe-mark nil
       global-auto-revert-non-file-buffers t
       auto-revert-verbose nil
       delete-by-moving-to-trash t
@@ -209,6 +213,27 @@ manual `hanji-themes-toggle'."
       truncate-string-ellipsis "…"
       password-cache-expiry nil
       scroll-margin 2
+      help-window-select t
+      help-window-keep-selected t
+      kill-do-not-save-duplicates t
+      save-interprogram-paste-before-kill t
+      remote-file-name-inhibit-auto-save t
+      remote-file-name-inhibit-delete-by-moving-to-trash t
+      echo-keystrokes-help nil
+      epa-keys-select-method 'minibuffer
+      delete-pair-push-mark t
+      repeat-exit-timeout 5
+      repeat-exit-key "<escape>"
+      repeat-echo-function #'ignore
+      which-func-modes '(prog-mode org-mode)
+      which-func-display 'mode
+      which-func-unknown ""
+      display-time-format " %a %m-%d %H:%M "
+      display-time-default-load-average nil
+      display-time-string-forms
+      '((propertize (format-time-string display-time-format now)
+                    'face '(kp-modeline-indicator-small display-time-date-and-time)
+                    'help-echo (format-time-string "%a %b %e, %Y" now)))
       insert-directory-program (if (executable-find "gls") "gls" "ls"))
 
 ;; Deferred global modes
@@ -218,6 +243,8 @@ manual `hanji-themes-toggle'."
             (unless noninteractive (xterm-mouse-mode 1))
             (global-visual-line-mode 1)
             (global-subword-mode 1)
+            (repeat-mode 1)
+            (which-function-mode 1)
             (display-time-mode 1)
             (file-name-shadow-mode 1)
             (savehist-mode 1)
@@ -252,6 +279,8 @@ A terminal has no fringe, so without the margin the signs would not show."
          (diff-hl-mode . evil-normalize-keymaps))
   :config
   (require 'diff-hl-margin)
+  (setq diff-hl-draw-borders nil
+        diff-hl-update-async t)
   (diff-hl-flydiff-mode 1)              ; signs follow unsaved edits, not only saves
   ;; Same keys as Neovim's gitsigns; only in buffers that show signs.
   (with-eval-after-load 'evil

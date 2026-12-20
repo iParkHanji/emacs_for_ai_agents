@@ -88,6 +88,10 @@
     "gg" '(magit-status :wk "status")
     "gl" '(magit-log-current :wk "log")
     "gb" '(magit-blame :wk "blame")
+    "gB" '(vc-annotate :wk "vc annotate")
+    "gd" '(kp/vc-diff-dwim :wk "diff dwim")
+    "ge" '(kp/ediff-visible-buffers :wk "ediff visible")
+    "gr" '(magit-list-repositories :wk "repositories")
     "gs" '(diff-hl-stage-current-hunk :wk "stage hunk")
     "gx" '(diff-hl-revert-hunk :wk "revert hunk")
 

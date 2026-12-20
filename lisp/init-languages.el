@@ -5,6 +5,7 @@
   (setq python-indent-offset 4
         python-shell-interpreter "python3"
         python-shell-interpreter-args "-i")
+  (add-hook 'python-mode-hook #'kp/eglot-ensure-safe)
   (add-hook 'python-ts-mode-hook #'kp/eglot-ensure-safe))
 
 ;; --- LaTeX ---

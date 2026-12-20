@@ -1,15 +1,102 @@
 ;;; init-tools.el --- Development tools -*- lexical-binding: t; -*-
 
+;; --- VC (built-in, Git-only for speed) ---
+(setq vc-handled-backends '(Git)
+      vc-follow-symlinks t
+      vc-git-diff-switches '("--patch-with-stat" "--histogram")
+      vc-git-print-log-follow t
+      vc-annotate-display-mode 'scale
+      vc-async-checkin t
+      vc-dir-save-some-buffers-on-revert t
+      vc-use-incoming-outgoing-prefixes t)
+
+(defun kp/vc-diff-dwim ()
+  "Show diff of unsaved buffer edits against disk, or VC diff against HEAD."
+  (interactive)
+  (if (and (buffer-file-name) (buffer-modified-p))
+      (diff-buffer-with-file (current-buffer))
+    (call-interactively #'vc-diff)))
+
+(defun kp/vc-annotate-apply-theme-colors (&rest _)
+  "Sync `vc-annotate-color-map' age gradient with the active Hanji/Modus palette."
+  (when (and (featurep 'vc-annotate)
+             (fboundp 'modus-themes-get-color-value))
+    (let ((fg-dim (modus-themes-get-color-value 'fg-dim)))
+      (when (stringp fg-dim)
+        (setq vc-annotate-background-mode nil
+              vc-annotate-very-old-color fg-dim
+              vc-annotate-color-map
+              `(( 20. . ,(modus-themes-get-color-value 'red))
+                ( 40. . ,(modus-themes-get-color-value 'red-cooler))
+                ( 60. . ,(modus-themes-get-color-value 'red-warmer))
+                ( 80. . ,(modus-themes-get-color-value 'yellow-warmer))
+                (100. . ,(modus-themes-get-color-value 'yellow))
+                (120. . ,(modus-themes-get-color-value 'yellow-cooler))
+                (140. . ,(modus-themes-get-color-value 'green-warmer))
+                (160. . ,(modus-themes-get-color-value 'green))
+                (180. . ,(modus-themes-get-color-value 'green-cooler))
+                (200. . ,(modus-themes-get-color-value 'cyan-cooler))
+                (220. . ,(modus-themes-get-color-value 'cyan-warmer))
+                (240. . ,(modus-themes-get-color-value 'cyan))
+                (260. . ,(modus-themes-get-color-value 'blue-warmer))
+                (280. . ,(modus-themes-get-color-value 'blue))
+                (300. . ,(modus-themes-get-color-value 'blue-cooler))
+                (320. . ,(modus-themes-get-color-value 'blue-intense))
+                (340. . ,(modus-themes-get-color-value 'magenta-cooler))
+                (360. . ,fg-dim)))))))
+
+(with-eval-after-load 'vc-annotate
+  (kp/vc-annotate-apply-theme-colors)
+  (add-hook 'enable-theme-functions #'kp/vc-annotate-apply-theme-colors))
+
 ;; --- Magit ---
 (use-package magit
   :defer t
-  :commands (magit-status magit-log-current magit-blame)
+  :commands (magit-status magit-log-current magit-blame magit-list-repositories)
+  :init
+  ;; Set in `:init' so `magit-list-repositories' (in `magit-repos.el') works
+  ;; before `magit.el' itself is loaded.  Depth 1 skips scratch `try/*' and worktrees.
+  (setq magit-repository-directories
+        '(("~/org" . 0)
+          ("~/workspace" . 1)
+          ("~/workspace/simulation" . 1)
+          ("~/.config/emacs" . 0)
+          ("~/.config/nvim" . 0)))
+  (with-eval-after-load 'magit-repos
+    (setq magit-repolist-columns
+          `(("Name" 25 ,#'magit-repolist-column-ident)
+            ("Version" 15 ,#'magit-repolist-column-version
+             ((:sort magit-repolist-version<)))
+            ("Unpulled" 10 ,#'magit-repolist-column-unpulled-from-upstream
+             ((:help-echo "Upstream changes not in branch")
+              (:right-align t)
+              (:sort <)))
+            ("Unpushed" 10 ,#'magit-repolist-column-unpushed-to-upstream
+             ((:help-echo "Local changes not in upstream")
+              (:right-align t)
+              (:sort <)))
+            ("Path" 99 ,#'magit-repolist-column-path))))
   :config
-  (setq magit-repository-directories '(("~/org" . 2) ("~/.dotfiles" . 3) ("~/workspace" . 3))
-        magit-save-repository-buffers 'dontask
-        magit-revision-show-gravatars '("^Author:     " . "^Commit:     ")))
+  (setq magit-save-repository-buffers 'dontask
+        magit-revision-show-gravatars '("^Author:     " . "^Commit:     ")
+        magit-diff-refine-hunk t
+        magit-diff-refine-ignore-whitespace t
+        magit-log-auto-more t
+        magit-section-visibility-indicators '((" ▼" . t))
+        git-commit-summary-max-length 72)
+  (with-eval-after-load 'kp-icons
+    (setq magit-format-file-function #'kp-icons-magit-format-file)))
 
 ;; --- Ediff ---
+(defun kp/ediff-visible-buffers ()
+  "Run `ediff-buffers' on the two visible windows in the current frame."
+  (interactive)
+  (let ((wins (window-list nil 'no-minibuf)))
+    (unless (= (length wins) 2)
+      (user-error "Need exactly 2 visible windows (found %d)" (length wins)))
+    (ediff-buffers (window-buffer (nth 0 wins))
+                   (window-buffer (nth 1 wins)))))
+
 (with-eval-after-load 'ediff
   (setq ediff-split-window-function #'split-window-horizontally
         ediff-window-setup-function #'ediff-setup-windows-plain
@@ -33,7 +120,22 @@
                      (frame-list)))
     (eglot-ensure)))
 
+(defun kp/eglot-disable-watched-files-on-macos (caps)
+  "Disable LSP `didChangeWatchedFiles' dynamic registration on macOS.
+macOS GNU Emacs clamps RLIMIT_NOFILE to FD_SETSIZE (1024), so kqueue
+file-notify watches exhaust FDs on large repos, and rejecting
+`client/registerCapability' via `eglot-max-file-watches' causes servers
+such as pyright-langserver to exit with status 1."
+  (when-let* ((ws (plist-get caps :workspace))
+              (dwf (plist-get ws :didChangeWatchedFiles)))
+    (plist-put dwf :dynamicRegistration :json-false))
+  caps)
+
 (with-eval-after-load 'eglot
+  (when (eq system-type 'darwin)
+    (advice-add 'eglot-client-capabilities :filter-return
+                #'kp/eglot-disable-watched-files-on-macos))
+  (add-to-list 'eglot-server-programs '((python-mode python-ts-mode) . ("ruff" "server")))
   (add-to-list 'eglot-server-programs '(latex-mode . ("texlab")))
   (add-to-list 'eglot-server-programs '(sql-mode . ("sqls"))))
 
@@ -54,6 +156,8 @@
   :defer t
   :hook (prog-mode . apheleia-mode)
   :config
+  (setf (alist-get 'python-mode apheleia-mode-alist) '(ruff-isort ruff))
+  (setf (alist-get 'python-ts-mode apheleia-mode-alist) '(ruff-isort ruff))
   (setf (alist-get 'sqlfluff apheleia-formatters) '("sqlfluff" "fix" "--dialect" "oracle" "-"))
   (add-to-list 'apheleia-mode-alist '(sql-mode . sqlfluff)))
 
@@ -78,13 +182,55 @@
 ;; --- Trim trailing whitespace (built-in) ---
 (add-hook 'before-save-hook #'delete-trailing-whitespace)
 
-;; --- Shell ---
+;; --- Shell & Comint ---
+(with-eval-after-load 'comint
+  (add-hook 'comint-output-filter-functions #'comint-osc-process-output)
+  (add-hook 'comint-output-filter-functions #'comint-truncate-buffer)
+  (setq comint-buffer-maximum-size 9999
+        comint-prompt-read-only t
+        comint-input-ignoredups t))
+
 (with-eval-after-load 'shell
   (define-key shell-mode-map (kbd "C-r") #'consult-history)
   (evil-define-key 'insert shell-mode-map (kbd "C-r") #'consult-history))
 
-;; --- Dired ---
+;; --- Proced (built-in process monitor) ---
+(with-eval-after-load 'proced
+  (setq proced-auto-update-flag 'visible
+        proced-enable-color-flag t
+        proced-auto-update-interval 5
+        proced-descend t
+        proced-filter 'user))
+
+;; --- Dired (macOS-tailored + Prot essentials, subtree, and preview) ---
+(defvar kp/dired-limit-history nil
+  "Minibuffer history for `kp/dired-limit-regexp'.")
+
+(defun kp/dired-limit-regexp (regexp omit)
+  "Filter the current Dired buffer to entries matching REGEXP.
+With prefix argument OMIT, exclude matching entries instead.
+Restore all entries with `revert-buffer' (`g')."
+  (interactive
+   (list (read-regexp (if current-prefix-arg
+                          "Omit files matching REGEXP: "
+                        "Keep files matching REGEXP: ")
+                      nil 'kp/dired-limit-history)
+         current-prefix-arg))
+  (dired-mark-files-regexp regexp)
+  (unless omit (dired-toggle-marks))
+  (dired-do-kill-lines))
+
+(defun kp/dired-open-directory-externally ()
+  "Open the current Dired directory in Finder (macOS) or xdg-open."
+  (interactive)
+  (unless (derived-mode-p 'dired-mode)
+    (user-error "Not in a Dired buffer"))
+  (let ((cmd (if (eq system-type 'darwin) "open" "xdg-open")))
+    (call-process cmd nil 0 nil (expand-file-name default-directory))))
+
 (with-eval-after-load 'dired
+  (require 'dired-aux)
+  (require 'dired-x)
   (setq dired-no-confirm t
         dired-hide-details-hide-symlink-targets t
         dired-recursive-copies 'always
@@ -92,16 +238,75 @@
         dired-listing-switches "-AGFhlv --group-directories-first --time-style=long-iso"
         dired-dwim-target t
         dired-auto-revert-buffer #'dired-directory-changed-p
+        dired-do-revert-buffer (lambda (dir) (not (file-remote-p dir)))
         dired-make-directory-clickable t
         dired-free-space nil
         dired-mouse-drag-files t
+        dired-isearch-filenames 'dwim
+        dired-create-destination-dirs 'ask
+        dired-create-destination-dirs-on-trailing-dirsep t
+        dired-vc-rename-file t
+        dired-clean-up-buffers-too t
+        dired-clean-confirm-killing-deleted-buffers t
+        dired-x-hands-off-my-keys t
         dired-guess-shell-alist-user
-        '(("\\.\\(png\\|jpe?g\\|tiff\\)" "feh" "open")
-          ("\\.\\(mp[34]\\|m4a\\|ogg\\|flac\\|webm\\|mkv\\)" "mpv" "open")
-          (".*" "open"))))
+        (if (eq system-type 'darwin)
+            '((".*" "open"))
+          '((".*" "xdg-open"))))
+  (define-key dired-mode-map (kbd "C-+") #'dired-create-empty-file)
+  (define-key dired-mode-map (kbd "C-<return>") #'dired-do-open)
+  (define-key dired-mode-map (kbd "C-M-<return>") #'kp/dired-open-directory-externally)
+  (define-key dired-mode-map (kbd "C-c C-l") #'kp/dired-limit-regexp)
+  (define-key dired-mode-map (kbd "C-x v v") #'dired-vc-next-action)
+  (with-eval-after-load 'evil
+    (evil-define-key 'normal dired-mode-map
+      (kbd "gl") #'kp/dired-limit-regexp
+      (kbd "C-<return>") #'dired-do-open
+      (kbd "C-M-<return>") #'kp/dired-open-directory-externally)))
+
+(with-eval-after-load 'wdired
+  (setq wdired-allow-to-change-permissions t
+        wdired-create-parent-directories t))
 
 (add-hook 'dired-mode-hook #'dired-hide-details-mode)
 (add-hook 'dired-mode-hook #'hl-line-mode)
+
+(use-package dired-subtree
+  :defer t
+  :after dired
+  :config
+  (setq dired-subtree-use-backgrounds nil)
+  (define-key dired-mode-map (kbd "<tab>") #'dired-subtree-toggle)
+  (define-key dired-mode-map (kbd "TAB") #'dired-subtree-toggle)
+  (define-key dired-mode-map (kbd "<backtab>") #'dired-subtree-remove)
+  (define-key dired-mode-map (kbd "S-TAB") #'dired-subtree-remove)
+  (with-eval-after-load 'evil
+    (evil-define-key 'normal dired-mode-map
+      (kbd "<tab>") #'dired-subtree-toggle
+      (kbd "TAB") #'dired-subtree-toggle
+      (kbd "<backtab>") #'dired-subtree-remove
+      (kbd "S-TAB") #'dired-subtree-remove)))
+
+(use-package dired-preview
+  :defer t
+  :after dired
+  :config
+  (setq dired-preview-trigger-on-start nil
+        dired-preview-delay 0.35
+        dired-preview-max-size (* 10 1024 1024)
+        dired-preview-ignored-extensions
+        '("gz" "zst" "tar" "xz" "rar" "zip" "7z" "iso" "dmg" "pkg"
+          "mp4" "mov" "mkv" "webm" "epub")
+        dired-preview-display-action-alist #'dired-preview-display-action-alist-below)
+  (define-key dired-mode-map (kbd "V") #'dired-preview-mode)
+  (with-eval-after-load 'evil
+    ;; Keep `V' for `evil-visual-line'; bind `P' for preview in normal state.
+    (evil-define-key 'normal dired-mode-map
+      (kbd "P") #'dired-preview-mode))
+  (add-hook 'dired-mode-hook
+            (lambda ()
+              (when (string-match-p "/\\(Pictures\\|figures\\|screenshots\\)/" default-directory)
+                (dired-preview-mode 1)))))
 
 ;; --- Isearch ---
 (with-eval-after-load 'isearch
@@ -114,14 +319,10 @@
         lazy-count-suffix-format nil
         search-whitespace-regexp ".*?"))
 
-;; --- Compilation ---
+;; --- Compilation (built-in ANSI color filter) ---
 (with-eval-after-load 'compile
   (require 'ansi-color)
-  (defun kp/colorize-compilation-buffer ()
-    (when (eq major-mode 'compilation-mode)
-      (let ((inhibit-read-only t))
-        (ansi-color-apply-on-region compilation-filter-start (point-max)))))
-  (add-hook 'compilation-filter-hook #'kp/colorize-compilation-buffer))
+  (add-hook 'compilation-filter-hook #'ansi-color-compilation-filter))
 
 ;; --- Project ---
 (setq project-vc-extra-root-markers '(".project"))

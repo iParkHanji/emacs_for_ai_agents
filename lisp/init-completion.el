@@ -21,6 +21,7 @@
 (use-package marginalia
   :demand t
   :config
+  (setq marginalia-max-relative-age 0)
   (marginalia-mode 1))
 
 ;; Corfu — in-buffer completion popup
@@ -49,15 +50,34 @@
 (use-package consult-dir
   :after consult)
 
-;; Embark — contextual actions on completion candidates
+;; Embark — contextual actions on completion candidates and at point
 (use-package embark
   :defer t
   :commands (embark-act embark-dwim embark-collect embark-export embark-live)
+  :init
+  ;; Minibuffer + global shortcut (Evil leader `SPC e' is unavailable inside minibuffer).
+  (define-key global-map (kbd "C-.") #'embark-act)
+  (define-key minibuffer-local-map (kbd "C-.") #'embark-act)
+  (define-key minibuffer-local-map (kbd "C-c C-c") #'embark-collect)
+  (define-key minibuffer-local-map (kbd "C-c C-e") #'embark-export)
   :config
   (setq embark-quit-after-action nil
-        embark-confirm-act-all nil))
+        embark-confirm-act-all nil
+        ;; Suppress noisy minimal cycling indicator (Prot-style).
+        embark-indicators '(embark-mixed-indicator
+                            embark-highlight-indicator
+                            embark-isearch-highlight-indicator))
+  ;; Prot-inspired quick region transforms.
+  (define-key embark-region-map (kbd "a") #'align-regexp)
+  (define-key embark-region-map (kbd "D") #'delete-duplicate-lines)
+  (define-key embark-region-map (kbd "f") #'flush-lines)
+  (define-key embark-region-map (kbd "s") #'sort-lines)
+  (define-key embark-region-map (kbd "u") #'untabify)
+  (define-key embark-region-map (kbd "i") #'epa-import-keys-region)
+  (define-key embark-region-map (kbd "d") #'epa-decrypt-armor-in-region))
 
 (use-package embark-consult
-  :after (embark consult))
+  :after (embark consult)
+  :demand t)
 
 (provide 'init-completion)

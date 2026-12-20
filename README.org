@@ -192,7 +192,9 @@ emacs --batch -l early-init.el -l init.el -l tests/test-kp-keys.el -f ert-run-te
     ├── init-org.el          # Org-mode, citations, denote, babel
     ├── init-latex-classes.el  # LaTeX export class definitions
     ├── init-agents.el       # Bridge to agents in T3 Code, Rex and tmux (SPC a)
-    └── kp-elfeed.el         # Topic tags and a JSON Lines export for elfeed
+    ├── kp-elfeed.el         # Topic tags and a JSON Lines export for elfeed
+    ├── kp-icons.el          # Zero-dep fixed-width icons (modeline, Dired, Xref, Magit, tab-bar)
+    └── kp-modeline.el       # Native Emacs 30+ mode line (Prot-inspired, Hanji-synced)
 #+end_example
 
 * Module Reference
@@ -211,7 +213,7 @@ block (see Pane Navigation under Key Bindings).
 Minibuffer: vertico + orderless (flex matching) + marginalia (annotations).
 In-buffer: corfu (auto-popup) + cape (dabbrev, file).
 Search: consult (ripgrep, fd, line, imenu, outline, agenda).
-Actions: embark (contextual actions on candidates).
+Actions: embark (contextual actions on candidates; ~C-.~, ~C-c C-c~, ~C-c C-e~ in minibuffer, ~SPC e~ in buffers, plus Prot-style region transforms ~a/D/f/s/u~).
 
 *Packages:* vertico, orderless, marginalia, corfu, cape, consult, consult-dir,
 embark, embark-consult
@@ -220,15 +222,16 @@ embark, embark-consult
 
 Theme: hanji-themes on modus-themes; on macOS, ~kp/setup-theme~ auto-selects ~hanji-dark~ or ~hanji-light~ from the OS appearance (using ~ns-system-appearance-change-functions~ when available, or focus + async ~defaults read~ polling on stock GNU Emacs) and ~hanji-themes-toggle~ still lets you override manually until the OS switches.
 Fonts: Iosevka SS14 (base) + Paperlogy (Korean hangul) + NanumGothicCoding (fixed-pitch Korean).
-Modeline: doom-modeline (deferred to ~after-init-hook~ for faster startup). Git gutters: diff-hl.
+Modeline & icons: native zero-dep ~kp-modeline.el~ + ~kp-icons.el~ (Prot-inspired; 1.0 main text, 0.8 right-aligned ~which-function-mode~ & clock, 6px vertical box padding + subtle overline synced to Hanji light/dark, focused-window-only details, fixed 2-cell icons across modeline, Dired, Xref, Magit, and ~tab-bar~). Git gutters: diff-hl.
 Relative line numbers enabled globally.
 Daemon warm-up: pre-initializes a hidden NS frame at 3s to make the first ~emacsclient -c~ instant.
 
-*Packages:* modus-themes, hanji-themes (local checkout or vc), doom-modeline, diff-hl, rainbow-mode
+*Packages:* modus-themes, hanji-themes (local checkout or vc), diff-hl, rainbow-mode
 
 ** ~init-tools.el~ — Dev Tools
 
-Git: magit (status, log, blame). Diff: ediff (side-by-side, window restore).
+Git: magit (status with ~kp-icons~, refined hunks, ~SPC g r~ repolist across ~~/workspace~ & ~~/org~, log, blame) + Git-only built-in ~vc.el~ (~SPC g d~ diff-dwim, ~SPC g B~ Hanji-colored ~vc-annotate~). Diff: ediff (side-by-side, window restore, ~SPC g e~ visible windows).
+Dired: GNU ~gls~ switches, ~dired-aux~/~dired-x~/~wdired~ (~dired-vc-rename-file~, ~C-RET~ open, ~C-M-RET~ Finder, ~gl~ / ~C-c C-l~ regexp limit), ~dired-subtree~ (~TAB~/~S-TAB~), and ~dired-preview~ (~P~ in Evil normal / ~V~ in Emacs state).
 LSP: eglot (built-in) with texlab (LaTeX), sqls (SQL).
 Tree-sitter: treesit-auto (grammar auto-install, deferred to ~after-init-hook~). Direnv: envrc.
 Formatting: apheleia (async, sqlfluff for Oracle SQL).
@@ -238,12 +241,11 @@ outside this repo; =lisp/kp-elfeed.el= tags new entries that match a topic and w
 entry to =entries.jsonl= in the elfeed database folder after each fetch, for tools outside Emacs.
 Tests: =tests/test-kp-elfeed.el=.
 
-*Packages:* magit, treesit-auto, envrc, apheleia, pdf-tools, vundo, elfeed, elfeed-org
+*Packages:* magit, dired-subtree, dired-preview, treesit-auto, envrc, apheleia, pdf-tools, vundo, elfeed, elfeed-org
 
 ** ~init-languages.el~ — Languages
 
-Python: eglot with =pyright-langserver=; eglot takes the first server it finds, and pyright
-comes before =ruff server= in its list.
+Python: eglot with =ruff server= (linting, quick fixes) and apheleia formatting via =ruff-isort= + =ruff=.
 LaTeX: AUCTeX (~tex~) with xetex engine + PDF mode, cdlatex (snippets), laas (auto-subscript).
 Markdown: native syntax highlighting in fenced code blocks (~markdown-fontify-code-blocks-natively~), faces aligned with org-mode.
 SQL: ~sql-mode~ with SQLcl for Oracle, kept as a reference setup; connections come from the
@@ -330,14 +332,17 @@ Embark act, formerly ~SPC a~, is ~SPC e a~.
 | ~SPC c a~ | Code actions |
 | ~SPC c r~ | Rename       |
 
-** Embark (~SPC e~)
+** Embark (~SPC e~ & Minibuffer)
 
-| Key     | Action  |
-|---------+---------|
-| ~SPC e a~ | Act     |
-| ~SPC e c~ | Collect |
-| ~SPC e e~ | Export  |
-| ~SPC e l~ | Live    |
+| Key                  | Action                                         |
+|----------------------+------------------------------------------------|
+| ~SPC '~ / ~C-.~       | Embark DWIM / Act (global & inside minibuffer) |
+| ~SPC e a~            | Act                                            |
+| ~SPC e c~ / ~C-c C-c~ | Collect (buffer / minibuffer)                  |
+| ~SPC e e~ / ~C-c C-e~ | Export (buffer / minibuffer → grep / dired)    |
+| ~SPC e l~            | Live                                           |
+
+Region transforms inside ~embark-act~: ~a~ (~align-regexp~), ~D~ (~delete-duplicate-lines~), ~f~ (~flush-lines~), ~s~ (~sort-lines~), ~u~ (~untabify~), ~i~/~d~ (GPG).
 
 ** Files (~SPC f~)
 
@@ -351,15 +356,19 @@ Embark act, formerly ~SPC a~, is ~SPC e a~.
 
 ** Git (~SPC g~ & ~diff-hl~)
 
-| Key     | Action                                |
-|---------+---------------------------------------|
-| ~SPC g g~ | Status                                |
-| ~SPC g l~ | Log                                   |
-| ~SPC g b~ | Blame                                 |
-| ~SPC g s~ | Stage current hunk (~diff-hl~)          |
-| ~SPC g x~ | Revert current hunk (~diff-hl~)         |
-| ~]g~ / ~[g~ | Next / prev git hunk (buffer-local)   |
-| ~gh~ / ~gs~ | Preview / stage git hunk (buffer-local) |
+| Key         | Action                                   |
+|-------------+------------------------------------------|
+| ~SPC g g~   | Status (~magit-status~ with ~kp-icons~)  |
+| ~SPC g r~   | Repositories (~magit-list-repositories~) |
+| ~SPC g l~   | Log                                      |
+| ~SPC g b~   | Blame (Magit)                            |
+| ~SPC g B~   | VC annotate (Hanji age gradient)         |
+| ~SPC g d~   | Diff DWIM (unsaved vs file, else VC)     |
+| ~SPC g e~   | Ediff the two visible windows            |
+| ~SPC g s~   | Stage current hunk (~diff-hl~)           |
+| ~SPC g x~   | Revert current hunk (~diff-hl~)          |
+| ~]g~ / ~[g~ | Next / prev git hunk (buffer-local)      |
+| ~gh~ / ~gs~ | Preview / stage git hunk (buffer-local)  |
 
 Commenting (normal / visual): ~gc~ / ~gcc~ toggles comments (=kp/evil-comment-toggle=).
 
@@ -392,14 +401,24 @@ Commenting (normal / visual): ~gc~ / ~gcc~ toggles comments (=kp/evil-comment-to
 | ~SPC n p f~ | Find paper note  |
 | ~SPC n p s~ | Grep paper notes |
 
-** Open (~SPC o~)
+** Open (~SPC o~) & Dired
 
-| Key     | Action                                          |
-|---------+-------------------------------------------------|
+| Key       | Action                                          |
+|-----------+-------------------------------------------------|
 | ~SPC o a~ | Org agenda                                      |
 | ~SPC o p~ | Project dired                                   |
 | ~SPC o f~ | Feeds (elfeed): recent unread, topic hits first |
 | ~SPC o F~ | Feeds, every unread entry                       |
+
+Inside Dired buffers (with ~kp-icons-dired-mode~):
+
+| Key               | Action                                                |
+|-------------------+-------------------------------------------------------|
+| ~P~ / ~V~         | Toggle ~dired-preview-mode~ (Evil normal / Emacs)     |
+| ~TAB~ / ~S-TAB~   | Expand / collapse subtree inline (~dired-subtree~)    |
+| ~gl~ / ~C-c C-l~  | Filter entries by regexp (~C-u~ omits; ~g~ restores)  |
+| ~C-RET~           | Open file externally (~open~ on macOS)                |
+| ~C-M-RET~         | Open directory in Finder (~open~ on macOS)            |
 
 ** Project (~SPC p~)
 
@@ -567,7 +586,7 @@ port install bash coreutils ripgrep fd \
 
 | Server      | Mode          | Required?         | Install                                                                                                       |
 |-------------+---------------+-------------------+---------------------------------------------------------------------------------------------------------------|
-| pyright     | Python        | Required (Python) | ~port install pyright~                                                                                          |
+| ruff        | Python        | Required (Python) | ~port install ruff~ (LSP via ~ruff server~ + Apheleia formatting)                                             |
 | texlab      | LaTeX         | Required (LaTeX)  | ~port install texlab~                                                                                           |
 | sqls        | SQL           | Required (SQL)    | ~go install github.com/sqls-server/sqls@latest~                                                                 |
 | R           | R             | Required (R)      | ~install.packages("languageserver")~ in R                                                                       |
